@@ -1,0 +1,24 @@
+# Blueprint de Render: New > Blueprint > elige este repositorio.
+# Render pedirá los valores marcados con sync: false (no se guardan en el repo).
+services:
+  - type: web
+    name: intercambio-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_PHONE_NUMBER
+        sync: false
+      - key: ALLOWED_ORIGIN
+        sync: false
+      - key: ACCESS_KEY
+        generateValue: true
