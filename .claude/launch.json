@@ -5,7 +5,7 @@
       "name": "backend-mock",
       "runtimeExecutable": "node",
       "runtimeArgs": ["backend/src/server.js"],
-      "env": { "SMS_MODE": "mock", "PORT": "3001", "ACCESS_KEY": "prueba", "LINKS_FILE": "backend/data/ligas-prueba.json" },
+      "env": { "PORT": "3001", "LINKS_FILE": "backend/data/ligas-prueba.json" },
       "port": 3001
     },
     {

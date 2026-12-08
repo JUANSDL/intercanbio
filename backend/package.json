@@ -2,7 +2,7 @@
   "name": "intercambio-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "API para sortear un intercambio de regalos anónimo y avisar por SMS con Twilio",
+  "description": "API para sortear un intercambio de regalos anónimo con ligas privadas por WhatsApp",
   "type": "module",
   "main": "src/server.js",
   "engines": {
@@ -16,7 +16,6 @@
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
-    "express": "^5.1.0",
-    "twilio": "^5.4.0"
+    "express": "^5.1.0"
   }
 }

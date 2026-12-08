@@ -4,7 +4,7 @@ import { COUNTRIES, formatPhone, normalizePhone, phoneError } from '../lib/phone
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `p${Date.now()}${Math.random().toString(16).slice(2)}`);
 const sameName = (a, b) => a.trim().toLocaleLowerCase('es') === b.trim().toLocaleLowerCase('es');
 
-/** Quién puede recibir los mensajes de alguien sin celular: integrantes con celular propio. */
+/** Quién puede recibir la liga de alguien sin WhatsApp: integrantes con número propio. */
 const guardianCandidates = (participants, selfId) => participants.filter((p) => p.id !== selfId && !p.guardianId);
 
 function validate({ name, phone, noPhone, guardianId }, participants, defaultCode, ignoreId) {
@@ -20,9 +20,9 @@ function validate({ name, phone, noPhone, guardianId }, participants, defaultCod
     const guardian = participants.find((p) => p.id === guardianId);
     const dependents = participants.filter((p) => ignoreId && p.guardianId === ignoreId);
     if (dependents.length) {
-      errors.phone = `Necesita celular: recibe los mensajes de ${dependents.map((p) => p.name).join(', ')}.`;
+      errors.phone = `Necesita WhatsApp: recibe las ligas de ${dependents.map((p) => p.name).join(', ')}.`;
     } else if (!guardian || guardian.id === ignoreId || guardian.guardianId) {
-      errors.phone = 'Elige quién recibirá su mensaje.';
+      errors.phone = 'Elige quién recibirá su liga.';
     }
     return { errors, name: cleanName, phone: '', guardianId: guardian?.id ?? null };
   }
@@ -32,16 +32,16 @@ function validate({ name, phone, noPhone, guardianId }, participants, defaultCod
   const owner = participants.find((p) => p.id !== ignoreId && !p.guardianId && p.phone === normalized);
   if (phoneMsg) errors.phone = phoneMsg;
   else if (owner) {
-    errors.phone = `Ese celular ya es de ${owner.name}. Si es de un niño sin celular, marca "No tiene celular" y elige a ${owner.name}.`;
+    errors.phone = `Ese número ya es de ${owner.name}. Si es de un niño sin WhatsApp, marca "No tiene WhatsApp" y elige a ${owner.name}.`;
   }
   return { errors, name: cleanName, phone: normalized, guardianId: null };
 }
 
-/** Campo de celular, o "no tiene celular: su mensaje le llega a…". */
+/** Campo de WhatsApp, o "no tiene WhatsApp: su liga le llega a…". */
 function PhoneOrGuardian({ value, onChange, candidates, error, defaultCode, setDefaultCode, ids }) {
   return (
     <div className="field phone-field">
-      <label htmlFor={`${ids}-phone`}>{value.noPhone ? 'Su mensaje le llega a' : 'Celular'}</label>
+      <label htmlFor={`${ids}-phone`}>{value.noPhone ? 'Su liga le llega a' : 'WhatsApp'}</label>
       {value.noPhone ? (
         <select
           id={`${ids}-phone`}
@@ -82,7 +82,7 @@ function PhoneOrGuardian({ value, onChange, candidates, error, defaultCode, setD
           (value.noPhone
             ? candidates.length
               ? 'Esa persona verá a quién le toca regalarle. Para no arruinarle su sorpresa, nunca le tocará regalarle a ella.'
-              : 'Primero agrega a quien recibirá su mensaje (con su celular).'
+              : 'Primero agrega a quien recibirá su liga (con su WhatsApp).'
             : 'Sin lada se usa la del país elegido. Para otro país, escríbelo con +.')}
       </small>
       <label className="check check-small">
@@ -91,7 +91,7 @@ function PhoneOrGuardian({ value, onChange, candidates, error, defaultCode, setD
           checked={value.noPhone}
           onChange={(e) => onChange({ ...value, noPhone: e.target.checked })}
         />
-        No tiene celular (p. ej. un niño)
+        No tiene WhatsApp (p. ej. un niño)
       </label>
     </div>
   );
@@ -212,12 +212,12 @@ function ParticipantRow({ participant, participants, onUpdate, onRemove, onAddEx
             <p className="person-name">{participant.name}</p>
             {participant.guardianId ? (
               <p className={guardian ? 'person-phone' : 'person-phone field-error'}>
-                {guardian ? `Sin celular: su mensaje le llega a ${guardian.name}` : 'Sin celular: elige quién recibirá su mensaje'}
+                {guardian ? `Sin WhatsApp: su liga le llega a ${guardian.name}` : 'Sin WhatsApp: elige quién recibirá su liga'}
               </p>
             ) : (
               <p className="person-phone">
-                {participant.phone ? formatPhone(participant.phone) : 'Falta el celular'}
-                {dependents.length > 0 && `, también recibe el de ${dependents.map((p) => p.name).join(' y ')}`}
+                {participant.phone ? formatPhone(participant.phone) : 'Falta el WhatsApp'}
+                {dependents.length > 0 && `, también recibe la liga de ${dependents.map((p) => p.name).join(' y ')}`}
               </p>
             )}
           </div>
@@ -238,8 +238,8 @@ function ParticipantRow({ participant, participants, onUpdate, onRemove, onAddEx
       <div className="restrictions">
         <span className="restrictions-label">No le puede tocar:</span>
         {guardian && (
-          <span className="chip chip-fixed" title="Automática: esa persona recibe su mensaje">
-            {guardian.name} (recibe su mensaje)
+          <span className="chip chip-fixed" title="Automática: esa persona recibe su liga">
+            {guardian.name} (recibe su liga)
           </span>
         )}
         {participant.exclusions.length === 0 && !guardian && <span className="muted">nadie en especial</span>}
@@ -286,7 +286,7 @@ export default function Participants({ participants, setParticipants, defaultCod
     if (
       dependents.length &&
       !window.confirm(
-        `${person.name} recibe el mensaje de ${dependents.map((p) => p.name).join(' y ')}. Si la quitas, tendrás que elegir a otra persona para ${dependents.length === 1 ? 'ese mensaje' : 'esos mensajes'}. ¿Quitarla?`,
+        `${person.name} recibe la liga de ${dependents.map((p) => p.name).join(' y ')}. Si la quitas, tendrás que elegir a otra persona para ${dependents.length === 1 ? 'esa liga' : 'esas ligas'}. ¿Quitarla?`,
       )
     ) {
       return;
@@ -327,7 +327,7 @@ export default function Participants({ participants, setParticipants, defaultCod
 
       {participants.length === 0 ? (
         <p className="empty">
-          Agrega a cada persona con su celular. Hacen falta al menos 3 para que nadie pueda adivinar quién le tocó.
+          Agrega a cada persona con su número de WhatsApp. Hacen falta al menos 3 para que nadie pueda adivinar quién le tocó.
         </p>
       ) : (
         <>

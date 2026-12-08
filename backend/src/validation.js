@@ -15,7 +15,7 @@ const str = (value) => (typeof value === 'string' ? value.trim() : '');
 export function normalizePhone(raw) {
   let phone = str(raw).replace(/[\s\-().]/g, '');
   if (phone.startsWith('00')) phone = `+${phone.slice(2)}`;
-  // México: el antiguo "+521" para celulares ya no se usa; Twilio espera +52 + 10 dígitos.
+  // México: el antiguo "+521" para celulares ya no se usa; WhatsApp usa +52 + 10 dígitos.
   if (/^\+521\d{10}$/.test(phone)) phone = `+52${phone.slice(4)}`;
   return phone;
 }
@@ -42,7 +42,7 @@ export function validateDrawRequest(body, { maxParticipants = 60 } = {}) {
     const label = `Participante ${index + 1}`;
     const id = str(raw?.id) || `p${index + 1}`;
     const name = str(raw?.name).replace(/\s+/g, ' ');
-    // Sin celular propio: sus mensajes le llegan a otro integrante (p. ej. niños -> mamá).
+    // Sin WhatsApp propio: su liga le llega a otro integrante (p. ej. niños -> mamá).
     const guardianId = str(raw?.guardianId) || null;
     const phone = guardianId ? '' : normalizePhone(raw?.phone);
 
@@ -61,10 +61,10 @@ export function validateDrawRequest(body, { maxParticipants = 60 } = {}) {
     if (guardianId) {
       // Se revisa abajo, cuando ya se conocen todos los integrantes.
     } else if (!E164.test(phone)) {
-      errors.push(`${name || label}: el teléfono debe estar en formato internacional, p. ej. +52 55 1234 5678.`);
+      errors.push(`${name || label}: el WhatsApp debe estar en formato internacional, p. ej. +52 55 1234 5678.`);
     } else if (seenPhones.has(phone)) {
-      // Si dos personas comparten celular, una vería el resultado de la otra.
-      errors.push(`${name || label} y ${seenPhones.get(phone)} tienen el mismo celular. Cada integrante necesita su propio número.`);
+      // Si dos personas comparten número, una vería el resultado de la otra.
+      errors.push(`${name || label} y ${seenPhones.get(phone)} tienen el mismo WhatsApp. Cada integrante necesita su propio número (para niños usa "No tiene WhatsApp").`);
     } else {
       seenPhones.set(phone, name || label);
     }
@@ -78,13 +78,13 @@ export function validateDrawRequest(body, { maxParticipants = 60 } = {}) {
     if (!p.guardianId) continue;
     const guardian = byId.get(p.guardianId);
     if (!guardian || guardian.id === p.id) {
-      errors.push(`${p.name}: elige a otro integrante para recibir sus mensajes.`);
+      errors.push(`${p.name}: elige a otro integrante para recibir su liga.`);
     } else if (guardian.guardianId) {
-      errors.push(`${p.name}: sus mensajes deben llegarle a alguien con celular propio, y ${guardian.name} no tiene.`);
+      errors.push(`${p.name}: su liga debe llegarle a alguien con WhatsApp propio, y ${guardian.name} no tiene.`);
     } else {
       p.phone = guardian.phone;
       p.guardianName = guardian.name;
-      // Quien recibe sus mensajes vería a quién le regala: si le tocara ella misma, se arruina su sorpresa.
+      // Quien recibe su liga vería a quién le regala: si le tocara ella misma, se arruina su sorpresa.
       if (!p.exclusions.includes(guardian.id)) p.exclusions.push(guardian.id);
     }
   }

@@ -1,36 +1,24 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createDecipheriv } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createApp } from '../src/app.js';
 import { createLinkStore } from '../src/links.js';
 
-// Emisor falso que guarda los mensajes para verificar el contenido sin Twilio.
-const outbox = [];
-const failing = new Set();
-const fatal = new Set();
-let preflightProblem = null;
-const sender = {
-  mode: 'mock',
-  async preflight() {
-    return [{ id: 'twilio-numeros', ok: !preflightProblem, label: 'Números válidos en Twilio', detail: preflightProblem }];
-  },
-  async send({ to, body }) {
-    if (fatal.has(to)) throw Object.assign(new Error('auth'), { code: 20003 });
-    if (failing.has(to)) throw Object.assign(new Error('fail'), { code: 21211 });
-    outbox.push({ to, body });
-    return { sid: `SM${outbox.length}` };
-  },
-  async status(sid) {
-    return { status: 'delivered', errorCode: null, sid };
-  },
-};
+const dir = mkdtempSync(join(tmpdir(), 'ligas-'));
+const file = join(dir, 'ligas.json');
 
 const participants = [
   { id: 'a', name: 'Ana', phone: '+52 55 1111 1111', exclusions: ['b'] },
   { id: 'b', name: 'Beto', phone: '+525522222222', exclusions: ['a'] },
-  { id: 'c', name: 'Caro', phone: '+52 (55) 3333-3333', exclusions: [] },
-  { id: 'd', name: 'Dani', phone: '0052 55 4444 4444', exclusions: [] },
+  { id: 'c', name: 'Caro', phone: '+1 (555) 123-4567', exclusions: [] },
+  { id: 'lupe', name: 'Lupe', phone: '0052 55 1234 5678', exclusions: [] },
+  { id: 'mateo', name: 'Mateo', guardianId: 'lupe', exclusions: [] },
+  { id: 'sofi', name: 'Sofi', guardianId: 'lupe', exclusions: [] },
 ];
-const event = { budget: '$500 MXN', date: '2026-12-24', notes: 'Envuelve el regalo con papel reciclado.' };
+const event = { budget: '$500', date: '2026-12-24', notes: 'En casa de la abuela' };
 
 let server;
 let base;
@@ -41,7 +29,7 @@ const originalWarn = console.warn;
 before(async () => {
   console.log = (...args) => logs.push(args.join(' '));
   console.warn = (...args) => logs.push(args.join(' '));
-  const app = createApp({ ALLOWED_ORIGIN: 'https://familia.github.io', ACCESS_KEY: 'secreto' }, { sender, smsDelayMs: 5, links: createLinkStore(null) });
+  const app = createApp({ ALLOWED_ORIGIN: 'https://familia.github.io', RATE_LIMIT_MAX: '1000' }, { links: createLinkStore(file) });
   await new Promise((resolve) => {
     server = app.listen(0, resolve);
   });
@@ -52,26 +40,22 @@ after(() => {
   console.log = originalLog;
   console.warn = originalWarn;
   server.close();
+  rmSync(dir, { recursive: true, force: true });
 });
 
-const call = (path, { method = 'POST', body, key = 'secreto', origin } = {}) =>
+const call = (path, { method = 'POST', body, origin } = {}) =>
   fetch(base + path, {
     method,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(key ? { 'X-Access-Key': key } : {}),
-      ...(origin ? { Origin: origin } : {}),
-    },
+    headers: { 'Content-Type': 'application/json', ...(origin ? { Origin: origin } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
 
-// Texto que solo aparece dentro de un SMS (revelaría a quién le tocó quién).
-const SECRET = /regalarle a:|receiver|assign/i;
-
-test('exige la clave de acceso', async () => {
-  const res = await call('/api/dry-run', { body: { participants, event }, key: '' });
-  assert.equal(res.status, 401);
-});
+function unseal(sealed) {
+  const [data, key] = sealed.split('.').map((s) => Buffer.from(s, 'base64url'));
+  const decipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
+  decipher.setAuthTag(data.subarray(data.length - 16));
+  return JSON.parse(Buffer.concat([decipher.update(data.subarray(12, data.length - 16)), decipher.final()]).toString('utf8'));
+}
 
 test('CORS: permite GitHub Pages y localhost, rechaza otros orígenes', async () => {
   const ok = await call('/health', { method: 'GET', origin: 'https://familia.github.io' });
@@ -82,165 +66,109 @@ test('CORS: permite GitHub Pages y localhost, rechaza otros orígenes', async ()
   assert.equal(evil.headers.get('access-control-allow-origin'), null);
 });
 
-test('dry-run revisa todo sin enviar ni revelar resultados', async () => {
+test('la prueba revisa todo sin guardar ni revelar resultados', async () => {
   const res = await call('/api/dry-run', { body: { participants, event } });
   const data = await res.json();
   assert.equal(res.status, 200);
-  assert.equal(data.ok, true);
-  assert.equal(outbox.length, 0);
   assert.deepEqual(Object.keys(data).sort(), ['checks', 'message', 'ok', 'participants', 'restrictive']);
   assert.deepEqual(
     data.checks.map((c) => c.id),
-    ['datos', 'regalan', 'reciben', 'propio', 'restricciones', 'mensajes', 'twilio-numeros'],
+    ['datos', 'regalan', 'reciben', 'propio', 'restricciones', 'responsables'],
   );
   assert.ok(data.checks.every((c) => c.ok === true));
-  assert.doesNotMatch(JSON.stringify(data), SECRET);
+  assert.doesNotMatch(JSON.stringify(data), /sealed|"to"/);
 });
 
-test('dry-run imposible devuelve un error claro', async () => {
-  const bad = participants.map((p) => ({ ...p, exclusions: p.id === 'a' ? ['b', 'c', 'd'] : p.exclusions }));
-  const res = await call('/api/dry-run', { body: { participants: bad, event } });
-  assert.equal(res.status, 422);
-  assert.match((await res.json()).error, /Ana no tiene a nadie/);
+test('sorteo imposible: error claro y ninguna liga', async () => {
+  const bad = participants.map((p) => (p.id === 'a' ? { ...p, exclusions: ['b', 'c', 'lupe', 'mateo', 'sofi'] } : p));
+  for (const path of ['/api/dry-run', '/api/links']) {
+    const res = await call(path, { body: { participants: bad, event } });
+    assert.equal(res.status, 422);
+    const body = await res.json();
+    assert.match(body.error, /Ana no tiene a nadie/);
+    assert.ok(!JSON.stringify(body).includes('sealed'));
+  }
 });
 
-test('valida teléfonos y nombres repetidos', async () => {
-  const bad = [...participants, { id: 'e', name: 'ana', phone: '5512345678', exclusions: [] }];
-  const res = await call('/api/dry-run', { body: { participants: bad, event } });
-  const data = await res.json();
+test('valida números y nombres repetidos', async () => {
+  let res = await call('/api/dry-run', {
+    body: { participants: [...participants, { id: 'e', name: 'ana', phone: '5512345678' }], event },
+  });
   assert.equal(res.status, 400);
-  assert.equal(data.details.length, 2);
+  assert.equal((await res.json()).details.length, 2);
+
+  res = await call('/api/dry-run', {
+    body: { participants: [...participants, { id: 'e', name: 'Eva', phone: '+52 55 1111 1111' }], event },
+  });
+  assert.match((await res.json()).error, /Eva y Ana tienen el mismo WhatsApp/);
 });
 
-test('rechaza celulares repetidos', async () => {
-  const dup = [...participants, { id: 'e', name: 'Eva', phone: '+52 55 1111 1111', exclusions: [] }];
-  const res = await call('/api/dry-run', { body: { participants: dup, event } });
-  assert.equal(res.status, 400);
-  assert.match((await res.json()).error, /Eva y Ana tienen el mismo celular/);
-});
-
-test('si la revisión con Twilio falla, no se envía ningún SMS', async () => {
-  preflightProblem = 'Revisa el número de: Caro.';
-  const res = await call('/api/draw', { body: { participants, event } });
-  const data = await res.json();
-  preflightProblem = null;
-  assert.equal(res.status, 422);
-  assert.equal(data.code, 'CHECKS_FAILED');
-  assert.match(data.error, /No se envió ningún mensaje.*Caro/);
-  assert.equal(data.drawId, undefined);
-  assert.equal(outbox.length, 0);
-});
-
-test('un error de cuenta detiene el lote en vez de fallar con todos', async () => {
-  fatal.add('+525511111111'); // Ana es la primera de la lista
-  const res = await call('/api/draw', { body: { participants, event } });
-  const data = await res.json();
-  fatal.clear();
-  assert.equal(res.status, 201);
-  assert.equal(outbox.length, 0);
-  assert.equal(data.complete, false);
-  assert.equal(data.summary.failed, 1);
-  assert.equal(data.summary.pending, 3);
-  assert.match(data.results.find((r) => r.id === 'b').error, /No se intentó/);
-  await call(`/api/draw/${data.drawId}`, { method: 'DELETE' });
-});
-
-test('sorteo real: envía un SMS a cada quien y no filtra asignaciones', async () => {
-  failing.add('+525544444444');
-  const res = await call('/api/draw', { body: { participants, event } });
-  const data = await res.json();
-  assert.equal(res.status, 201);
-
-  // Respuesta: solo estado por participante y las comprobaciones superadas.
-  assert.doesNotMatch(JSON.stringify(data), SECRET);
-  assert.ok(data.checks.every((c) => c.ok === true));
-  assert.equal(data.summary.sent, 3);
-  assert.equal(data.summary.failed, 1);
-  assert.equal(data.complete, false);
-  assert.equal(data.results.find((r) => r.id === 'd').status, 'failed');
-
-  // Mensajes: formato correcto, nadie se saca a sí mismo, restricciones respetadas.
-  assert.equal(outbox.length, 3);
-  const ana = outbox.find((m) => m.to === '+525511111111');
-  assert.match(
-    ana.body,
-    /^¡Hola Ana! Ya se realizó el sorteo del intercambio familiar\. Te tocó regalarle a: (Caro|Dani)\. Presupuesto: \$500 MXN\. Fecha: 24 de diciembre de 2026\. Envuelve el regalo con papel reciclado\.$/,
-  );
-
-  // Consola: ningún log revela a quién le tocó quién.
-  for (const line of logs) assert.doesNotMatch(line, /regalarle|→|->/);
-
-  // Un número corregido no puede repetir el de otro integrante.
-  const dupRetry = await call(`/api/draw/${data.drawId}/retry`, { body: { phones: { d: '+52 55 3333 3333' } } });
-  assert.equal(dupRetry.status, 400);
-  assert.equal(outbox.length, 3);
-
-  // Reintento solo a los fallidos, con teléfono corregido y sin volver a sortear.
-  failing.clear();
-  const retry = await call(`/api/draw/${data.drawId}/retry`, { body: { phones: { d: '+52 55 4444 4445' } } });
-  const retried = await retry.json();
-  assert.equal(retry.status, 200);
-  assert.equal(outbox.length, 4);
-  assert.equal(outbox.at(-1).to, '+525544444445');
-  assert.equal(retried.summary.failed, 0);
-  assert.equal(retried.complete, true);
-  assert.equal(retried.results.find((r) => r.id === 'd').attempts, 2);
-
-  // Las asignaciones no cambian: los 4 mensajes juntos forman una asignación válida.
-  const giftees = outbox.map((m) => m.body.match(/regalarle a: (\w+)/)[1]);
-  assert.equal(new Set(giftees).size, 4);
-
-  const status = await call(`/api/draw/${data.drawId}?refresh=1`, { method: 'GET' });
-  assert.equal((await status.json()).summary.delivered, 4);
-
-  const del = await call(`/api/draw/${data.drawId}`, { method: 'DELETE' });
-  assert.equal(del.status, 204);
-  const gone = await call(`/api/draw/${data.drawId}/retry`, { body: {} });
-  assert.equal(gone.status, 404);
-});
-
-test('integrantes sin celular: su mensaje le llega a su mamá y nunca les toca regalarle a ella', async () => {
-  const family = [
-    { id: 'l', name: 'Lupe', phone: '+52 55 7777 7777', exclusions: [] },
-    { id: 'm', name: 'Mateo', phone: '', guardianId: 'l', exclusions: [] },
-    { id: 's', name: 'Sofi', phone: '', guardianId: 'l', exclusions: [] },
-    { id: 'x', name: 'Xavi', phone: '+52 55 8888 0000', exclusions: [] },
-    { id: 'y', name: 'Yola', phone: '+52 55 9999 9999', exclusions: [] },
-  ];
-
-  // Errores claros: responsable inexistente o sin celular propio.
-  const noGuardian = family.map((p) => (p.id === 'm' ? { ...p, guardianId: 'zzz' } : p));
+test('integrantes sin WhatsApp: responsable inexistente o sin número propio', async () => {
+  const noGuardian = participants.map((p) => (p.id === 'mateo' ? { ...p, guardianId: 'zzz' } : p));
   let res = await call('/api/dry-run', { body: { participants: noGuardian, event } });
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /Mateo: elige a otro integrante/);
-  const chained = family.map((p) => (p.id === 's' ? { ...p, guardianId: 'm' } : p));
+  const chained = participants.map((p) => (p.id === 'sofi' ? { ...p, guardianId: 'mateo' } : p));
   res = await call('/api/dry-run', { body: { participants: chained, event } });
   assert.match((await res.json()).error, /Mateo no tiene/);
+});
 
-  res = await call('/api/dry-run', { body: { participants: family, event } });
-  const dry = await res.json();
-  assert.equal(res.status, 200);
-  assert.ok(dry.checks.find((c) => c.id === 'responsables').ok);
+test('crea una liga cifrada por persona sin que el servidor guarde resultados', async () => {
+  for (let round = 0; round < 25; round++) {
+    const res = await call('/api/links', { body: { participants, event } });
+    assert.equal(res.status, 201);
+    const view = await res.json();
+    assert.equal(view.results.length, 6);
+    assert.ok(view.complete);
 
-  failing.add('+525588880000'); // Xavi falla para probar el reintento
-  const start = outbox.length;
-  res = await call('/api/draw', { body: { participants: family, event } });
-  const data = await res.json();
-  assert.equal(res.status, 201);
-  assert.equal(data.results.find((r) => r.id === 'm').deliversTo, 'Lupe');
+    const results = view.results.map((r) => ({ ...r, secret: unseal(r.sealed) }));
+    assert.equal(new Set(results.map((r) => r.secret.to)).size, 6, 'cada quien recibe exactamente un regalo');
+    for (const r of results) {
+      assert.equal(r.secret.name, r.name);
+      assert.notEqual(r.secret.to, r.name);
+      assert.equal(r.secret.budget, '$500');
+    }
+    assert.notEqual(results.find((r) => r.name === 'Ana').secret.to, 'Beto');
+    for (const kid of ['Mateo', 'Sofi']) {
+      const r = results.find((x) => x.name === kid);
+      assert.equal(r.deliversTo, 'Lupe');
+      assert.equal(r.whatsapp, '+525512345678');
+      assert.equal(r.secret.guardian, 'Lupe');
+      assert.notEqual(r.secret.to, 'Lupe', 'a los niños nunca les toca su mamá');
+    }
+    assert.equal(results.find((r) => r.name === 'Caro').whatsapp, '+15551234567');
 
-  const sent = outbox.slice(start);
-  const toLupe = sent.filter((m) => m.to === '+525577777777');
-  assert.equal(toLupe.length, 3);
-  const mateo = toLupe.find((m) => m.body.includes('para Mateo'));
-  assert.match(mateo.body, /^¡Hola Lupe! Este mensaje es para Mateo\. Ya se realizó el sorteo del intercambio familiar\. A Mateo le tocó regalarle a: (Sofi|Xavi|Yola)\./);
-  const sofi = toLupe.find((m) => m.body.includes('para Sofi'));
-  assert.doesNotMatch(sofi.body, /regalarle a: Lupe/);
+    // El archivo solo tiene nombres, ids y fechas.
+    const saved = readFileSync(file, 'utf8');
+    for (const r of results) {
+      const [data, key] = r.sealed.split('.');
+      assert.ok(!saved.includes(key) && !saved.includes(data), 'no guarda ligas');
+    }
+    assert.ok(!saved.includes('+52') && !saved.includes('+1555'), 'no guarda teléfonos');
 
-  // Reintento de Xavi con su número corregido.
-  failing.clear();
-  res = await call(`/api/draw/${data.drawId}/retry`, { body: { phones: { x: '+52 55 8888 8888' } } });
-  const retried = await res.json();
-  assert.equal(retried.complete, true);
-  await call(`/api/draw/${data.drawId}`, { method: 'DELETE' });
+    if (round > 0) continue;
+
+    // La consulta posterior no devuelve las ligas.
+    const status = await (await call(`/api/links/${view.drawId}`, { method: 'GET' })).json();
+    assert.ok(status.results.every((r) => !r.sealed && !r.whatsapp));
+    assert.equal(status.summary.opened, 0);
+
+    // Abrir una liga se registra una sola vez.
+    const ana = results.find((r) => r.name === 'Ana');
+    const first = await (await call(`/api/open/${ana.linkId}`)).json();
+    assert.equal(first.firstOpen, true);
+    const second = await (await call(`/api/open/${ana.linkId}`)).json();
+    assert.equal(second.firstOpen, false);
+    assert.equal(second.openedAt, first.openedAt);
+    const after1 = await (await call(`/api/links/${view.drawId}`, { method: 'GET' })).json();
+    assert.equal(after1.summary.opened, 1);
+
+    // El registro sobrevive a un reinicio.
+    assert.ok(createLinkStore(file).get(view.drawId).participants.find((p) => p.name === 'Ana').openedAt);
+    assert.equal((await call('/api/open/inventada')).status, 404);
+
+    assert.equal((await call(`/api/links/${view.drawId}`, { method: 'DELETE' })).status, 204);
+    assert.equal((await call(`/api/links/${view.drawId}`, { method: 'GET' })).status, 404);
+  }
+  assert.doesNotMatch(logs.join('\n'), /regal|"to"|\+52/i, 'los logs no revelan resultados ni teléfonos');
 });

@@ -3,13 +3,7 @@ import { apiRequest, cleanBaseUrl } from '../lib/api.js';
 
 const ENV_URL = cleanBaseUrl(import.meta.env.VITE_API_URL);
 
-const MODE_TEXT = {
-  twilio: 'Conectado. Los SMS se envían con Twilio.',
-  mock: 'Conectado en modo simulación: no se envían SMS reales.',
-  disabled: 'Conectado, pero Twilio no está configurado: solo puedes probar el sorteo.',
-};
-
-export default function ServerPanel({ apiOverride, setApiOverride, accessKey, setAccessKey, health, setHealth }) {
+export default function ServerPanel({ apiOverride, setApiOverride, health, setHealth }) {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(null);
   const effectiveUrl = cleanBaseUrl(apiOverride) || ENV_URL;
@@ -31,11 +25,7 @@ export default function ServerPanel({ apiOverride, setApiOverride, accessKey, se
   const summary = error
     ? 'No se pudo conectar'
     : health
-      ? health.smsMode === 'twilio'
-        ? 'Servidor conectado'
-        : health.smsMode === 'mock'
-          ? 'Servidor en simulación'
-          : 'Servidor sin Twilio'
+      ? 'Servidor conectado'
       : effectiveUrl
         ? 'Servidor sin comprobar'
         : 'Falta configurar el servidor';
@@ -69,23 +59,12 @@ export default function ServerPanel({ apiOverride, setApiOverride, accessKey, se
           </small>
         </label>
 
-        <label className="field">
-          <span>Clave de acceso {health && !health.accessKeyRequired && <em>(este servidor no la pide)</em>}</span>
-          <input
-            type="password"
-            value={accessKey}
-            onChange={(e) => setAccessKey(e.target.value)}
-            autoComplete="off"
-            placeholder="La que pusiste en ACCESS_KEY"
-          />
-          <small>Se guarda solo mientras esta pestaña esté abierta.</small>
-        </label>
 
         <div className="row">
           <button type="button" className="btn btn-quiet" onClick={check} disabled={checking || !effectiveUrl}>
             {checking ? 'Comprobando…' : 'Comprobar conexión'}
           </button>
-          {health && <p className="note ok" role="status">{MODE_TEXT[health.smsMode] ?? 'Conectado.'}</p>}
+          {health && <p className="note ok" role="status">Conectado. Ya puedes sortear.</p>}
           {error && <p className="note error" role="alert">{error}</p>}
         </div>
       </div>

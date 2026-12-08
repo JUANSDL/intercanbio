@@ -1,13 +1,9 @@
-import { buildMessage, smsSegments } from '../lib/message.js';
+import { formatDate } from '../lib/message.js';
+import Gift from './Gift.jsx';
 
-export default function EventDetails({ event, setEvent, participants, channel = 'sms' }) {
+export default function EventDetails({ event, setEvent, participants }) {
   const set = (key) => (e) => setEvent((prev) => ({ ...prev, [key]: e.target.value }));
-  const adult = participants.find((p) => !p.guardianId);
-  const sampleGiver = adult?.name || 'Lupe';
-  const preview = buildMessage({ giverName: sampleGiver, receiverName: '▒▒▒▒▒▒', event });
-  const { segments, unicode } = smsSegments(buildMessage({ giverName: sampleGiver, receiverName: 'Guadalupe', event }));
-  const child = participants.find((p) => p.guardianId && participants.some((q) => q.id === p.guardianId));
-  const childGuardian = child && participants.find((q) => q.id === child.guardianId);
+  const sample = participants.find((p) => !p.guardianId)?.name || 'Lupe';
 
   return (
     <div className="event">
@@ -33,28 +29,39 @@ export default function EventDetails({ event, setEvent, participants, channel = 
         </label>
       </div>
 
-      {channel === 'link' ? (
-        <p className="muted small">El presupuesto, la fecha y las notas aparecen en la liga de cada quien, debajo del nombre que le tocó.</p>
-      ) : (
-      <figure className="sms-preview">
-        <figcaption>Así le llegará el SMS a {adult ? sampleGiver : 'cada persona'}</figcaption>
-        <p className="bubble">{preview}</p>
-        {child && (
-          <>
-            <figcaption>
-              Y así le llegará a {childGuardian.name} el de {child.name}
-            </figcaption>
-            <p className="bubble">
-              {buildMessage({ giverName: child.name, receiverName: '▒▒▒▒▒▒', event, guardianName: childGuardian.name })}
-            </p>
-          </>
-        )}
-        <small className="muted">
-          {segments === 1 ? 'Cabe en 1 SMS' : `Se cobra como ${segments} SMS`} por persona
-          {unicode ? ' (los acentos reducen el espacio a 70 caracteres por SMS)' : ''}.
-        </small>
+      <figure className="link-preview">
+        <figcaption>Así verá {sample} su liga después de abrir el regalo</figcaption>
+        <div className="link-preview-phone">
+          <Gift size={56} />
+          <p className="link-preview-lead">{sample}, te tocó regalarle a</p>
+          <p className="link-preview-name">
+            <span aria-hidden="true">▒▒▒▒▒▒</span>
+            <span className="visually-hidden">(nombre oculto)</span>
+          </p>
+          {(event.budget || event.date || event.notes) && (
+            <dl className="link-preview-details">
+              {event.budget && (
+                <div>
+                  <dt>Presupuesto</dt>
+                  <dd>{event.budget}</dd>
+                </div>
+              )}
+              {event.date && (
+                <div>
+                  <dt>Fecha</dt>
+                  <dd>{formatDate(event.date)}</dd>
+                </div>
+              )}
+              {event.notes && (
+                <div>
+                  <dt>Notas</dt>
+                  <dd>{event.notes}</dd>
+                </div>
+              )}
+            </dl>
+          )}
+        </div>
       </figure>
-      )}
     </div>
   );
 }

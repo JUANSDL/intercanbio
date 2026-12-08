@@ -15,7 +15,7 @@ export const cleanBaseUrl = (url) => String(url ?? '').trim().replace(/\/+$/, ''
  * Llama a la API del backend.
  * El aviso de ngrok para navegadores se salta con su cabecera; es inofensiva en otros hosts.
  */
-export async function apiRequest(baseUrl, path, { method = 'GET', body, accessKey, timeoutMs = 120_000 } = {}) {
+export async function apiRequest(baseUrl, path, { method = 'GET', body, timeoutMs = 120_000 } = {}) {
   const base = cleanBaseUrl(baseUrl);
   if (!base) throw new ApiError('Falta la dirección del servidor. Escríbela en "Servidor".');
   if (!/^https?:\/\//.test(base)) throw new ApiError('La dirección del servidor debe empezar con https:// (o http:// en local).');
@@ -24,7 +24,6 @@ export async function apiRequest(baseUrl, path, { method = 'GET', body, accessKe
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const headers = { 'ngrok-skip-browser-warning': '1' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (accessKey) headers['X-Access-Key'] = accessKey;
 
   let response;
   try {

@@ -5,6 +5,22 @@ import { buildRevealUrl, whatsappText, whatsappUrl } from '../lib/reveal.js';
 const dateTime = (iso) =>
   new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
 
+function Progress({ label, value, total, tone }) {
+  return (
+    <div className={`progress is-${tone}`}>
+      <div className="progress-text">
+        <span>{label}</span>
+        <strong>
+          {value} de {total}
+        </strong>
+      </div>
+      <div className="progress-track" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={total} aria-valuenow={value}>
+        <span className="progress-fill" style={{ width: `${total ? (value / total) * 100 : 0}%` }} />
+      </div>
+    </div>
+  );
+}
+
 /** Lista de ligas privadas para mandar por WhatsApp. Nunca muestra a quién le tocó quién. */
 export default function LinkResults({ draw, apiUrl, busy, onMarkSent, onRefresh, onFinish }) {
   const [copied, setCopied] = useState(null);
@@ -43,15 +59,20 @@ export default function LinkResults({ draw, apiUrl, busy, onMarkSent, onRefresh,
         aparece un aviso con la fecha en que se abrió.
       </p>
 
-      <p className="muted">
-        Enviadas: {sent} de {total}. Ya vieron su resultado: {draw.summary.opened} de {total}.
-      </p>
+      <div className="progress-group">
+        <Progress label="Enviadas" value={sent} total={total} tone="sent" />
+        <Progress label="Ya vieron su resultado" value={draw.summary.opened} total={total} tone="opened" />
+      </div>
 
       <ul className="status-list">
-        {draw.results.map((r) => (
-          <li key={r.id}>
+        {draw.results.map((r, i) => (
+          <li key={r.id} style={{ '--i': i }}>
             <div className="status-line">
-              <span className={`dot ${r.status === 'opened' ? 'is-ok' : r.sentAt ? 'is-sent' : 'is-idle'}`} aria-hidden="true" />
+              <span
+                key={r.status === 'opened' ? 'opened' : r.sentAt ? 'sent' : 'idle'}
+                className={`dot ${r.status === 'opened' ? 'is-ok' : r.sentAt ? 'is-sent' : 'is-idle'}`}
+                aria-hidden="true"
+              />
               <span className="status-name">
                 {r.name}
                 {r.deliversTo && <span className="status-via">al WhatsApp de {r.deliversTo}</span>}

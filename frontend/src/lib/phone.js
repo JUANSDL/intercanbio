@@ -26,7 +26,7 @@ export function normalizePhone(raw, defaultCode = '+52') {
 }
 
 export function phoneError(phone) {
-  if (!phone) return 'Escribe el número de celular.';
+  if (!phone) return 'Escribe su número de WhatsApp.';
   if (!/^\+\d+$/.test(phone)) return 'El número solo puede llevar dígitos (y la lada con +).';
   if (phone.startsWith('+52') && phone.length !== 13) return 'Los celulares de México llevan 10 dígitos después de +52.';
   if (phone.startsWith('+1') && phone.length !== 12) return 'Los números de EE. UU. y Canadá llevan 10 dígitos después de +1.';

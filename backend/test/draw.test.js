@@ -71,7 +71,7 @@ test('la revisión independiente detecta resultados inválidos', () => {
   assert.deepEqual(failed([['Ana', 'Beto'], ['Beto', 'Caro']]), ['regalan', 'reciben']);
 });
 
-test('a los hijos nunca les toca regalarle a quien recibe sus mensajes', async () => {
+test('a los hijos nunca les toca regalarle a quien recibe su liga', async () => {
   const { validateDrawRequest } = await import('../src/validation.js');
   const { participants } = validateDrawRequest({
     participants: [

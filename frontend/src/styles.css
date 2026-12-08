@@ -625,26 +625,69 @@ textarea {
   grid-column: 1 / -1;
 }
 
-.sms-preview {
+/* Vista previa de la liga: una tarjeta tipo teléfono con el regalo ya abierto. */
+.link-preview {
   margin: 0;
   padding: 1.1rem;
   border-radius: var(--r-panel);
   background: var(--anil-tint);
 }
 
-.sms-preview figcaption {
+.link-preview figcaption {
   font-weight: 700;
   font-size: 0.95rem;
 }
 
-.bubble {
-  position: relative;
-  max-width: 30rem;
-  margin: 0.75rem 0 0.6rem;
-  padding: 0.8rem 1rem;
-  border-radius: 18px 18px 18px 4px;
+.link-preview-phone {
+  max-width: 19rem;
+  margin: 0.8rem auto 0.2rem;
+  padding: 1rem 1.1rem 1.2rem;
+  border-radius: 26px;
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  text-align: center;
+}
+
+.link-preview-phone .gift {
+  display: block;
+  margin: 0 auto;
+}
+
+.link-preview-lead {
+  margin: 0.4rem 0 0.1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.link-preview-name {
+  margin: 0 0 0.7rem;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1.9rem;
+  line-height: 1.1;
+  color: var(--rojo-navidad);
+  letter-spacing: -0.04em;
+}
+
+.link-preview-details {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  font-size: 0.88rem;
+  border: 2px dashed var(--dorado);
+  border-radius: 12px;
   background: var(--surface);
-  box-shadow: 0 1px 0 var(--line);
+}
+
+.link-preview-details dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.link-preview-details dd {
+  margin: 0;
 }
 
 /* ---------- Sorteo ---------- */
@@ -902,25 +945,287 @@ textarea {
   color: var(--muted);
 }
 
+/* ---------- Ligas para el organizador ---------- */
+
+.link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.status-list .link-actions {
+  margin-left: 1.45rem;
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+.btn-whatsapp {
+  background: #128c4a;
+  color: #fff;
+  border-color: #128c4a;
+}
+
+.btn-whatsapp:hover:not(:disabled) {
+  background: #0d6e3a;
+}
+
+.dot.is-sent {
+  background: var(--dorado);
+}
+
+/* Cada cambio de estado (enviada, abierta) hace "pop" en su punto. */
+.status-list .dot {
+  animation: dot-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+@keyframes dot-pop {
+  from {
+    transform: scale(0.2);
+  }
+}
+
+/* Las filas llegan una tras otra después de la animación del sorteo. */
+.status-list li {
+  animation: row-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 150ms);
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.progress-group {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.progress-text strong {
+  color: var(--ink);
+}
+
+.progress-track {
+  height: 10px;
+  margin-top: 0.3rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transition: width 0.7s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.progress.is-sent .progress-fill {
+  background: var(--dorado);
+}
+
+.progress.is-opened .progress-fill {
+  background: var(--verde-pino);
+}
+
+/* Las comprobaciones se van palomeando una por una. */
+.checklist li {
+  animation: check-in 0.4s ease-out both;
+  animation-delay: calc(var(--i, 0) * 110ms);
+}
+
+.checklist .check-icon {
+  animation: dot-pop 0.4s cubic-bezier(0.3, 1.6, 0.5, 1) both;
+  animation-delay: calc(var(--i, 0) * 110ms + 80ms);
+}
+
+@keyframes check-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ---------- Caja de regalo ---------- */
+
+.gift {
+  display: block;
+  overflow: visible;
+}
+
+.gift-shadow {
+  fill: rgba(36, 26, 58, 0.14);
+}
+
+.gift-all,
+.gift-lid,
+.gift-body {
+  transform-box: view-box;
+}
+
+.gift-all {
+  transform-origin: 100px 186px;
+}
+
+/* Quieta, de vez en cuando se sacude como si algo se moviera adentro. */
+.gift.is-idle .gift-all {
+  animation: gift-wiggle 3.4s ease-in-out 1s infinite;
+}
+
+@keyframes gift-wiggle {
+  0%,
+  64%,
+  100% {
+    transform: rotate(0);
+  }
+  68% {
+    transform: rotate(-7deg) translateY(-4px);
+  }
+  73% {
+    transform: rotate(6deg) translateY(-6px);
+  }
+  78% {
+    transform: rotate(-4deg);
+  }
+  83% {
+    transform: rotate(2deg);
+  }
+  88% {
+    transform: rotate(0);
+  }
+}
+
+.gift.is-opening .gift-all {
+  animation: gift-shake 0.42s ease-in-out both;
+}
+
+@keyframes gift-shake {
+  20% {
+    transform: rotate(-9deg) scale(1.04);
+  }
+  45% {
+    transform: rotate(8deg) scale(1.06);
+  }
+  70% {
+    transform: rotate(-5deg) scale(1.04);
+  }
+  100% {
+    transform: rotate(0) scale(1);
+  }
+}
+
+.gift-lid {
+  transform-origin: 100px 90px;
+}
+
+.gift.is-opening .gift-lid {
+  animation: lid-off 0.7s cubic-bezier(0.2, 0.7, 0.3, 1) 0.38s forwards;
+}
+
+@keyframes lid-off {
+  to {
+    transform: translate(70px, -170px) rotate(38deg);
+    opacity: 0;
+  }
+}
+
+.gift-body {
+  transform-origin: 100px 184px;
+}
+
+.gift.is-opening .gift-body {
+  animation: box-sink 0.45s ease-in 0.85s forwards;
+}
+
+.gift.is-opening .gift-shadow {
+  animation: box-sink 0.45s ease-in 0.85s forwards;
+}
+
+@keyframes box-sink {
+  to {
+    transform: translateY(16px) scale(0.85);
+    opacity: 0;
+  }
+}
+
+/* ---------- Confeti ---------- */
+
+.confetti {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.confetti-piece {
+  position: absolute;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: confetti-burst var(--t) cubic-bezier(0.15, 0.7, 0.4, 1) var(--d) forwards;
+}
+
+.confetti-piece.is-strip {
+  width: 6px;
+  height: 18px;
+}
+
+.confetti-piece.is-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+@keyframes confetti-burst {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(var(--x), var(--y)) rotate(calc(var(--r) * 0.4));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(var(--x) * 1.35), calc(var(--y) + var(--fall))) rotate(var(--r));
+  }
+}
+
 /* ---------- Página de la liga privada ---------- */
 
 .reveal-page {
   min-height: 100dvh;
   background: var(--paper);
+  overflow-x: hidden;
 }
 
 .reveal {
   max-width: 34rem;
   margin: 0 auto;
-  padding: 1rem 1.25rem 3rem;
+  padding: 1.5rem 1.25rem 3rem;
   text-align: center;
-}
-
-.reveal .pinata {
-  float: none;
-  display: block;
-  width: 150px;
-  margin: -2.4rem auto 0.5rem;
 }
 
 .reveal-title {
@@ -934,25 +1239,78 @@ textarea {
 .reveal-lead {
   font-size: 1.1rem;
   color: var(--muted);
-  margin: 1.5rem 0 1.25rem;
+  margin: 1rem 0 1.25rem;
   text-wrap: pretty;
 }
 
-.reveal-name {
+.gift-button {
+  position: relative;
+  display: block;
+  margin: 0.5rem auto 1rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 24px;
+}
+
+.gift-button:focus-visible {
+  outline: 3px solid var(--anil);
+  outline-offset: 6px;
+}
+
+.gift-button:hover .gift.is-idle .gift-all {
+  animation-duration: 1.2s;
+  animation-delay: 0s;
+}
+
+.reveal.is-opening .reveal-title,
+.reveal.is-opening .reveal-lead,
+.reveal.is-opening .reveal-cta {
+  transition: opacity 0.4s ease;
+  opacity: 0;
+}
+
+/* El resultado sube de donde estaba la caja; luego llegan los detalles. */
+.reveal-shown {
+  position: relative;
+  padding-top: 2rem;
+}
+
+.reveal-shown > * {
+  animation: rise 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 160ms);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+.reveal-shown > .reveal-name {
   font-family: var(--display);
   font-weight: 800;
   font-size: clamp(2.8rem, 15vw, 5rem);
   line-height: 1;
+  letter-spacing: -0.04em;
   color: var(--rojo-navidad);
   margin: 0 0 2rem;
   overflow-wrap: anywhere;
-  animation: reveal-pop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  animation: name-in 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) 0.1s both;
 }
 
-@keyframes reveal-pop {
-  from {
-    transform: scale(0.6);
+@keyframes name-in {
+  0% {
     opacity: 0;
+    transform: translateY(60px) scale(0.4) rotate(-6deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    transform: none;
   }
 }
 
@@ -982,87 +1340,169 @@ textarea {
   font-size: 0.95rem;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .reveal-name {
-    animation: none;
+/* ---------- Animación del sorteo ---------- */
+
+.draw-show {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(36, 26, 58, 0.62);
+  backdrop-filter: blur(4px);
+  animation: fade-in 0.3s ease both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
 
-/* ---------- Ligas para el organizador ---------- */
+.draw-show-panel {
+  position: relative;
+  width: min(30rem, 100%);
+  padding: 2rem 1.25rem 1.75rem;
+  border-radius: var(--r-panel);
+  background: var(--paper);
+  text-align: center;
+  animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
 
-.channel-picker {
+.draw-show-panel .confetti {
+  top: 40%;
+}
+
+.deck {
+  --gap: min(52px, calc(70vw / var(--n)));
+  position: relative;
+  height: 130px;
+  margin: 0 auto 1.25rem;
+  perspective: 900px;
+}
+
+.deck-card {
+  position: absolute;
+  left: 50%;
+  top: 14px;
+  width: 70px;
+  height: 96px;
+  margin-left: -35px;
+  translate: calc(var(--i) * 2px) calc(var(--i) * -2px);
+  z-index: calc(10 - var(--i));
+  transition: transform 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  transition-delay: calc(var(--i) * 60ms);
+}
+
+.draw-show.is-shuffling .deck-card {
+  animation: shuffle 0.62s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * -110ms);
+}
+
+@keyframes shuffle {
+  0% {
+    transform: translateX(0) rotate(0);
+  }
+  50% {
+    transform: translateX(calc(var(--dir) * 78px)) translateY(-12px) rotate(calc(var(--dir) * 10deg));
+  }
+  100% {
+    transform: translateX(calc(var(--dir) * 8px)) rotate(calc(var(--dir) * -2deg));
+  }
+}
+
+.draw-show.is-done .deck-card {
+  transform: translateX(calc((var(--i) - (var(--n) - 1) / 2) * var(--gap)))
+    rotate(calc((var(--i) - (var(--n) - 1) / 2) * 5deg));
+}
+
+.deck-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.3, 0.7, 0.3, 1);
+  transition-delay: calc(0.45s + var(--i) * 90ms);
+}
+
+.draw-show.is-done .deck-card-inner {
+  transform: rotateY(180deg);
+}
+
+.deck-face {
+  position: absolute;
+  inset: 0;
   display: grid;
-  gap: 0.5rem;
-  margin: 0 0 1.25rem;
-  padding: 0;
-  border: 0;
+  place-items: center;
+  padding: 0.3rem;
+  border-radius: 10px;
+  backface-visibility: hidden;
+  box-shadow: 0 6px 14px rgba(36, 26, 58, 0.2);
 }
 
-.channel-picker legend {
+.deck-front {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  font-family: var(--display);
   font-weight: 700;
-  margin-bottom: 0.4rem;
+  font-size: 0.8rem;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 
-.channel-option {
-  display: flex;
-  gap: 0.7rem;
-  align-items: flex-start;
-  padding: 0.75rem 0.9rem;
-  border: 2px solid var(--line);
-  border-radius: var(--r-field);
-  cursor: pointer;
+/* Reverso: envuelto como regalo, con listón dorado. */
+.deck-back {
+  transform: rotateY(180deg);
+  background:
+    linear-gradient(90deg, transparent 43%, var(--dorado) 43% 57%, transparent 57%),
+    linear-gradient(transparent 43%, var(--dorado) 43% 57%, transparent 57%),
+    var(--rojo-navidad);
 }
 
-.channel-option:has(input:checked) {
-  border-color: var(--verde-pino);
-  background: var(--verde-tint);
+.draw-show-title {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 1.5rem;
 }
 
-.channel-option input {
-  flex: none;
-  width: 1.15rem;
-  height: 1.15rem;
-  min-height: 0;
-  margin: 0.2rem 0 0;
-  padding: 0;
-  accent-color: var(--verde-pino);
-}
-
-.channel-option:has(input:disabled) {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.channel-option small {
-  display: block;
+.draw-show-sub {
+  margin: 0.3rem 0 0;
   color: var(--muted);
 }
 
-.link-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+.draw-show.is-done .draw-show-title {
+  animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.3, 1) both;
 }
 
-.btn-whatsapp {
-  background: #128c4a;
-  color: #fff;
-  border-color: #128c4a;
+/* ---------- Menos movimiento ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+
+  .confetti {
+    display: none;
+  }
 }
 
-.btn-whatsapp:hover:not(:disabled) {
-  background: #0d6e3a;
+@media (max-width: 560px) {
+  .progress-group {
+    grid-template-columns: 1fr;
+    gap: 0.6rem;
+  }
 }
 
-.dot.is-sent {
-  background: var(--dorado);
-}
-
-a.btn {
-  text-decoration: none;
-}
-
-.status-list .link-actions {
-  margin-left: 1.45rem;
+/* En la liga, el confeti sale de donde está el regalo y cae sobre el resultado. */
+.reveal-page > .confetti {
+  position: fixed;
+  top: 52%;
 }

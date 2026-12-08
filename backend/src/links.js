@@ -69,6 +69,9 @@ export function createLinkStore(file = null) {
         })),
       };
       draws[draw.drawId] = draw;
+      // Tope de sorteos guardados: se descartan los más viejos.
+      const ids = Object.keys(draws).sort((x, y) => draws[x].createdAt.localeCompare(draws[y].createdAt));
+      for (const old of ids.slice(0, Math.max(0, ids.length - 200))) delete draws[old];
       save();
       return draw;
     },

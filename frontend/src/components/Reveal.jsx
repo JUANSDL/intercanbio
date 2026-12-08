@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import PapelPicado from './PapelPicado.jsx';
-import Pinata from './Pinata.jsx';
+import Gift from './Gift.jsx';
+import Confetti from './Confetti.jsx';
 import { formatDate } from '../lib/message.js';
 import { parseRevealHash, unsealResult } from '../lib/reveal.js';
 
 const when = (iso) =>
   new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Página que ve cada integrante al abrir su liga privada. */
 export default function Reveal() {
   const [link] = useState(() => parseRevealHash());
   const [result, setResult] = useState(null);
-  const [state, setState] = useState(link ? 'loading' : 'broken'); // loading | ask | shown | broken
+  const [state, setState] = useState(link ? 'loading' : 'broken'); // loading | ask | opening | shown | broken
   const [earlierOpen, setEarlierOpen] = useState(null);
 
   useEffect(() => {
@@ -25,7 +27,10 @@ export default function Reveal() {
   }, [link]);
 
   async function reveal() {
-    setState('shown');
+    if (state !== 'ask') return;
+    const quick = reducedMotion();
+    setState(quick ? 'shown' : 'opening');
+    if (!quick) setTimeout(() => setState('shown'), 1050);
     if (!link.apiUrl) return;
     // Solo avisa al servidor que esta liga ya se abrió; si no responde, el resultado se ve igual.
     try {
@@ -40,11 +45,18 @@ export default function Reveal() {
     }
   }
 
+  const details = result && [
+    result.budget && ['Presupuesto', result.budget],
+    result.date && ['Fecha', formatDate(result.date)],
+    result.notes && ['Notas', result.notes],
+  ].filter(Boolean);
 
   return (
     <div className="reveal-page">
       <PapelPicado count={12} />
-      <main className="reveal">
+      {/* El confeti sigue cayendo mientras aparece el resultado. */}
+      {(state === 'opening' || state === 'shown') && <Confetti count={70} />}
+      <main className={`reveal is-${state}`}>
         {state === 'loading' && <p className="reveal-lead">Abriendo tu liga…</p>}
 
         {state === 'broken' && (
@@ -56,53 +68,55 @@ export default function Reveal() {
           </>
         )}
 
-        {state === 'ask' && (
+        {(state === 'ask' || state === 'opening') && (
           <>
-            <Pinata />
             <h1 className="reveal-title">Esta liga es para {result.name}</h1>
             <p className="reveal-lead">
               {result.guardian
                 ? `${result.guardian}: aquí está a quién le toca regalarle a ${result.name}. Ábranla juntos y guarden el secreto.`
                 : `Si no eres ${result.name}, ciérrala sin abrir: arruinarías la sorpresa.`}
             </p>
-            <button type="button" className="btn btn-primary btn-big" onClick={reveal}>
-              {result.guardian ? `Ver a quién le regala ${result.name}` : `Soy ${result.name}, ver a quién le regalo`}
+            <button
+              type="button"
+              className="gift-button"
+              onClick={reveal}
+              disabled={state === 'opening'}
+              aria-label={result.guardian ? `Abrir el regalo de ${result.name}` : `Soy ${result.name}, abrir mi regalo`}
+            >
+              <Gift size={190} state={state === 'opening' ? 'opening' : 'idle'} />
+            </button>
+            <button type="button" className="btn btn-primary btn-big reveal-cta" onClick={reveal} disabled={state === 'opening'}>
+              {result.guardian ? `Abrir el regalo de ${result.name}` : `Soy ${result.name}, abrir mi regalo`}
             </button>
           </>
         )}
 
         {state === 'shown' && (
-          <>
-            <p className="reveal-lead">{result.guardian ? `A ${result.name} le tocó regalarle a` : `${result.name}, te tocó regalarle a`}</p>
+          <div className="reveal-shown">
+            <p className="reveal-lead" style={{ '--i': 0 }}>
+              {result.guardian ? `A ${result.name} le tocó regalarle a` : `${result.name}, te tocó regalarle a`}
+            </p>
             <p className="reveal-name">{result.to}</p>
-            <dl className="reveal-details">
-              {result.budget && (
-                <div>
-                  <dt>Presupuesto</dt>
-                  <dd>{result.budget}</dd>
-                </div>
-              )}
-              {result.date && (
-                <div>
-                  <dt>Fecha</dt>
-                  <dd>{formatDate(result.date)}</dd>
-                </div>
-              )}
-              {result.notes && (
-                <div>
-                  <dt>Notas</dt>
-                  <dd>{result.notes}</dd>
-                </div>
-              )}
-            </dl>
-            <p className="reveal-foot">Es secreto: no se lo cuentes a nadie. Puedes volver a abrir esta liga cuando quieras.</p>
+            {details.length > 0 && (
+              <dl className="reveal-details" style={{ '--i': 2 }}>
+                {details.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <p className="reveal-foot" style={{ '--i': 3 }}>
+              Es secreto: no se lo cuentes a nadie. Puedes volver a abrir esta liga cuando quieras.
+            </p>
             {earlierOpen && (
-              <p className="note warn">
+              <p className="note warn" style={{ '--i': 4 }}>
                 Esta liga ya se había abierto antes ({when(earlierOpen)}). Si no {result.guardian ? 'fueron ustedes' : 'la abriste tú'},
                 avísale a quien organizó el intercambio.
               </p>
             )}
-          </>
+          </div>
         )}
       </main>
     </div>
