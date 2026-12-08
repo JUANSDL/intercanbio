@@ -14,10 +14,16 @@ export function formatDate(isoDate) {
 
 const withPeriod = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
-export function buildMessage({ giverName, receiverName, event }) {
-  const parts = [
-    `¡Hola ${giverName}! Ya se realizó el sorteo del intercambio familiar. Te tocó regalarle a: ${receiverName}.`,
-  ];
+/**
+ * guardianName: si el integrante no tiene celular, el SMS le llega a esa persona
+ * (p. ej. la mamá) y va dirigido a ella pero aclara para quién es.
+ */
+export function buildMessage({ giverName, receiverName, event, guardianName = null }) {
+  const parts = guardianName
+    ? [
+        `¡Hola ${guardianName}! Este mensaje es para ${giverName}. Ya se realizó el sorteo del intercambio familiar. A ${giverName} le tocó regalarle a: ${receiverName}.`,
+      ]
+    : [`¡Hola ${giverName}! Ya se realizó el sorteo del intercambio familiar. Te tocó regalarle a: ${receiverName}.`];
   if (event.budget) parts.push(withPeriod(`Presupuesto: ${event.budget}`));
   if (event.date) parts.push(`Fecha: ${formatDate(event.date)}.`);
   if (event.notes) parts.push(event.notes);
@@ -110,6 +116,10 @@ export function createSmsSender(env = process.env) {
      */
     async preflight(participants) {
       const checks = [];
+      // Un celular puede recibir los mensajes de varios (mamá e hijos): se revisa una vez.
+      const owners = new Map();
+      for (const p of participants) if (!owners.has(p.phone)) owners.set(p.phone, p.guardianName ?? p.name);
+      const phones = [...owners].map(([phone, name]) => ({ phone, name }));
 
       let account;
       try {
@@ -138,7 +148,7 @@ export function createSmsSender(env = process.env) {
       }
 
       const invalid = [];
-      for (const p of participants) {
+      for (const p of phones) {
         try {
           const info = await client.lookups.v2.phoneNumbers(p.phone).fetch();
           if (!info.valid) invalid.push(p.name);
@@ -156,7 +166,7 @@ export function createSmsSender(env = process.env) {
       if (account.type === 'Trial') {
         try {
           const verified = new Set((await client.outgoingCallerIds.list({ limit: 1000 })).map((c) => c.phoneNumber));
-          const missing = participants.filter((p) => !verified.has(p.phone)).map((p) => p.name);
+          const missing = phones.filter((p) => !verified.has(p.phone)).map((p) => p.name);
           checks.push({
             id: 'twilio-prueba',
             ok: missing.length === 0,

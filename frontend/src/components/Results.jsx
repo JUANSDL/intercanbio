@@ -66,7 +66,10 @@ export default function Results({ draw, defaultCode, busy, onRetry, onRefresh, o
             <li key={r.id}>
               <div className="status-line">
                 <span className={`dot ${status.className}`} aria-hidden="true" />
-                <span className="status-name">{r.name}</span>
+                <span className="status-name">
+                  {r.name}
+                  {r.deliversTo && <span className="status-via">al celular de {r.deliversTo}</span>}
+                </span>
                 <span className="status-text">
                   {r.status === 'failed'
                     ? `Error al enviar: ${r.error ?? 'sin detalle'}`
@@ -75,7 +78,7 @@ export default function Results({ draw, defaultCode, busy, onRetry, onRefresh, o
                       : `${status.label} correctamente`}
                 </span>
               </div>
-              {canFix && !expired && (
+              {canFix && !expired && !r.deliversTo && (
                 <label className="field fix-phone">
                   <span>Corregir celular de {r.name} (opcional, ahora {r.phone})</span>
                   <input

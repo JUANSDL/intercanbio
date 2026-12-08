@@ -881,3 +881,23 @@ textarea {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- Integrantes sin celular ---------- */
+
+.check-small {
+  margin-top: 0.2rem;
+  font-size: 0.88rem;
+}
+
+.chip-fixed {
+  padding-right: 0.7rem;
+  background: var(--anil-tint);
+  color: var(--anil);
+}
+
+.status-via {
+  display: block;
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--muted);
+}

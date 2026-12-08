@@ -26,9 +26,11 @@ El sorteo:
 - Si en 1000 mezclas no encuentra combinación, hace una búsqueda completa (emparejamiento bipartito): si existe alguna combinación la usa, y si no existe responde con un error claro. Antes de sortear también detecta casos evidentes, como "Ana no tiene a nadie a quien regalarle".
 - Pide al menos 3 participantes (con 2, cada uno sabría quién le tocó al otro).
 
+Integrantes sin celular (p. ej. niños): al agregarlos se marca "No tiene celular" y se elige a quién le llega su mensaje (alguien con celular propio, como su mamá). Ese SMS dice "¡Hola Lupe! Este mensaje es para Mateo… A Mateo le tocó regalarle a: …". Como esa persona verá a quién le regala el niño, el sorteo agrega una restricción automática para que **a ese niño nunca le toque regalarle a ella** y no se le arruine su sorpresa.
+
 Revisiones antes de enviar (si cualquiera falla, no sale ningún SMS):
 
-1. Datos: nombres sin repetir, cada integrante con **su propio** celular (no se permiten números repetidos, porque esa persona vería dos resultados) y en formato internacional.
+1. Datos: nombres sin repetir y cada celular de una sola persona (no se permiten números repetidos, porque esa persona vería dos resultados; para niños sin celular se usa la opción de arriba), en formato internacional.
 2. Resultado del sorteo, revisado de forma independiente al algoritmo: cada integrante regala exactamente una vez, cada integrante recibe exactamente un regalo (sin duplicados), nadie se tocó a sí mismo y se respetan todas las restricciones.
 3. Hay un mensaje listo para cada integrante.
 4. Twilio: la cuenta está activa, el número remitente es de tu cuenta, Twilio confirma que cada celular es un número válido (Lookup v2, validación básica gratuita) y, si la cuenta es de prueba, que todos los números estén verificados.
@@ -208,7 +210,7 @@ Todas las rutas `/api/*` aceptan la cabecera `X-Access-Key` (obligatoria si defi
 }
 ```
 
-`exclusions` son los `id` de las personas a quienes ese participante no puede regalarle. Cada elemento de `results` es `{ id, name, phone (enmascarado), status, error, errorCode, attempts }`, con `status` = `sent`, `delivered`, `failed` o `pending`.
+`exclusions` son los `id` de las personas a quienes ese participante no puede regalarle. Para alguien sin celular se manda `guardianId` (el `id` de quien recibe su mensaje) en lugar de `phone`. Cada elemento de `results` es `{ id, name, phone (enmascarado), status, error, errorCode, attempts }`, con `status` = `sent`, `delivered`, `failed` o `pending`.
 
 Mensaje que recibe cada persona (las partes vacías se omiten):
 

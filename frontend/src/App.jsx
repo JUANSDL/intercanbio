@@ -20,7 +20,13 @@ function localIssues(participants) {
   else if (missing > 0) issues.push(`Agrega ${missing} ${missing === 1 ? 'persona más' : 'personas más'} (mínimo 3).`);
   const phones = new Map();
   const names = new Map();
+  const byId = new Map(participants.map((p) => [p.id, p]));
   for (const p of participants) {
+    if (p.guardianId) {
+      const guardian = byId.get(p.guardianId);
+      if (!guardian || guardian.guardianId) issues.push(`${p.name}: elige a alguien con celular para recibir su mensaje.`);
+      continue;
+    }
     const err = phoneError(p.phone);
     if (err) issues.push(`${p.name}: ${err}`);
     else if (phones.has(p.phone)) issues.push(`${p.name} y ${phones.get(p.phone)} tienen el mismo celular.`);
@@ -52,7 +58,9 @@ export default function App() {
   const issues = localIssues(participants);
   const payload = useMemo(
     () => ({
-      participants: participants.map(({ id, name, phone, exclusions }) => ({ id, name, phone, exclusions })),
+      participants: participants.map(({ id, name, phone, guardianId, exclusions }) =>
+        guardianId ? { id, name, guardianId, exclusions } : { id, name, phone, exclusions },
+      ),
       event,
     }),
     [participants, event],

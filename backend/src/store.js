@@ -24,7 +24,18 @@ export function createDraw({ participants, event, assignments, checks = [], ttlH
     participants: new Map(
       participants.map((p) => [
         p.id,
-        { id: p.id, name: p.name, phone: p.phone, status: 'pending', error: null, errorCode: null, messageSid: null, attempts: 0 },
+        {
+          id: p.id,
+          name: p.name,
+          phone: p.phone,
+          guardianId: p.guardianId ?? null,
+          guardianName: p.guardianName ?? null,
+          status: 'pending',
+          error: null,
+          errorCode: null,
+          messageSid: null,
+          attempts: 0,
+        },
       ]),
     ),
   };
@@ -60,6 +71,7 @@ export function toView(record) {
     id: p.id,
     name: p.name,
     phone: maskPhone(p.phone),
+    deliversTo: p.guardianName, // si no tiene celular: a quién le llega su mensaje
     status: p.status,
     error: p.error,
     errorCode: p.errorCode,
@@ -99,7 +111,12 @@ export async function sendPending(record, sender, { delayMs = 500 } = {}) {
     if (i > 0) await sleep(delayMs);
 
     const receiver = record.participants.get(record.assignments.get(p.id));
-    const body = buildMessage({ giverName: p.name, receiverName: receiver.name, event: record.event });
+    const body = buildMessage({
+      giverName: p.name,
+      receiverName: receiver.name,
+      event: record.event,
+      guardianName: p.guardianName,
+    });
     p.attempts += 1;
 
     try {

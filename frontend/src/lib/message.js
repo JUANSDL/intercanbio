@@ -12,10 +12,12 @@ export function formatDate(isoDate) {
 const withPeriod = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 
 /** Mismo formato que arma el backend, para la vista previa. */
-export function buildMessage({ giverName, receiverName, event }) {
-  const parts = [
-    `¡Hola ${giverName}! Ya se realizó el sorteo del intercambio familiar. Te tocó regalarle a: ${receiverName}.`,
-  ];
+export function buildMessage({ giverName, receiverName, event, guardianName = null }) {
+  const parts = guardianName
+    ? [
+        `¡Hola ${guardianName}! Este mensaje es para ${giverName}. Ya se realizó el sorteo del intercambio familiar. A ${giverName} le tocó regalarle a: ${receiverName}.`,
+      ]
+    : [`¡Hola ${giverName}! Ya se realizó el sorteo del intercambio familiar. Te tocó regalarle a: ${receiverName}.`];
   const budget = event.budget?.trim();
   const notes = event.notes?.trim().replace(/\s+/g, ' ');
   if (budget) parts.push(withPeriod(`Presupuesto: ${budget}`));

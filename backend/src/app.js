@@ -121,18 +121,27 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
       {
         id: 'datos',
         ok: true,
-        label: `${participants.length} integrantes con nombre y celular propios, sin repetir y en formato válido`,
+        label: `${participants.length} integrantes sin nombres ni celulares repetidos, todos en formato válido`,
       },
     ];
     const { assignments, method } = drawAssignments(participants);
     checks.push(...verifyAssignments(participants, assignments));
 
+    const dependents = participants.filter((p) => p.guardianId);
+    if (dependents.length) {
+      checks.push({
+        id: 'responsables',
+        ok: dependents.every((p) => assignments.get(p.id) !== p.guardianId),
+        label: `Los mensajes de ${dependents.map((p) => p.name).join(', ')} le llegan a quien los cuida, y a ninguno le tocó regalarle a esa persona`,
+      });
+    }
+
     const byId = new Map(participants.map((p) => [p.id, p]));
     const messagesOk = participants.every((p) => {
       const receiver = byId.get(assignments.get(p.id));
       if (!receiver) return false;
-      const body = buildMessage({ giverName: p.name, receiverName: receiver.name, event });
-      return body.includes(receiver.name) && body.length <= 1600;
+      const body = buildMessage({ giverName: p.name, receiverName: receiver.name, event, guardianName: p.guardianName });
+      return body.includes(receiver.name) && body.includes(p.name) && body.length <= 1600;
     });
     checks.push({ id: 'mensajes', ok: messagesOk, label: 'Hay un mensaje listo para cada integrante' });
 
@@ -215,14 +224,20 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
     const changes = new Map();
     for (const [id, raw] of Object.entries(phones)) {
       const p = record.participants.get(id);
-      if (!p || (p.status !== 'failed' && p.status !== 'pending')) continue; // a quien ya lo recibió no se le cambia
+      // A quien ya lo recibió no se le cambia; quien no tiene celular se corrige en el de su responsable.
+      if (!p || p.guardianId || (p.status !== 'failed' && p.status !== 'pending')) continue;
       const phone = normalizePhone(raw);
       if (!E164.test(phone)) errors.push(`${p.name}: el teléfono debe estar en formato internacional.`);
       else changes.set(id, phone);
     }
-    const finalPhones = [...record.participants.values()].map((p) => ({ ...p, phone: changes.get(p.id) ?? p.phone }));
+    // Los hijos usan el celular (quizá corregido) de quien recibe sus mensajes.
+    const ownPhone = (p) => changes.get(p.id) ?? p.phone;
+    const finalPhones = [...record.participants.values()].map((p) => ({
+      ...p,
+      phone: p.guardianId ? ownPhone(record.participants.get(p.guardianId)) : ownPhone(p),
+    }));
     for (const [id, phone] of changes) {
-      const other = finalPhones.find((p) => p.id !== id && p.phone === phone);
+      const other = finalPhones.find((p) => p.id !== id && !p.guardianId && p.phone === phone);
       if (other) errors.push(`${record.participants.get(id).name} quedaría con el mismo celular que ${other.name}.`);
     }
     if (errors.length) return res.status(400).json({ error: errors[0], details: errors });
@@ -233,7 +248,7 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
     const failed = checks.filter((c) => c.ok === false);
     if (failed.length) return blocked(res, checks, failed);
 
-    for (const [id, phone] of changes) record.participants.get(id).phone = phone;
+    for (const p of finalPhones) record.participants.get(p.id).phone = p.phone;
 
     record.busy = true;
     try {

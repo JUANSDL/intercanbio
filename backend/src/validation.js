@@ -42,7 +42,9 @@ export function validateDrawRequest(body, { maxParticipants = 60 } = {}) {
     const label = `Participante ${index + 1}`;
     const id = str(raw?.id) || `p${index + 1}`;
     const name = str(raw?.name).replace(/\s+/g, ' ');
-    const phone = normalizePhone(raw?.phone);
+    // Sin celular propio: sus mensajes le llegan a otro integrante (p. ej. niños -> mamá).
+    const guardianId = str(raw?.guardianId) || null;
+    const phone = guardianId ? '' : normalizePhone(raw?.phone);
 
     if (id.length > 64) errors.push(`${label}: identificador demasiado largo.`);
     if (seenIds.has(id)) errors.push(`${label}: identificador repetido.`);
@@ -56,7 +58,9 @@ export function validateDrawRequest(body, { maxParticipants = 60 } = {}) {
       seenNames.set(key, true);
     }
 
-    if (!E164.test(phone)) {
+    if (guardianId) {
+      // Se revisa abajo, cuando ya se conocen todos los integrantes.
+    } else if (!E164.test(phone)) {
       errors.push(`${name || label}: el teléfono debe estar en formato internacional, p. ej. +52 55 1234 5678.`);
     } else if (seenPhones.has(phone)) {
       // Si dos personas comparten celular, una vería el resultado de la otra.
@@ -66,8 +70,24 @@ export function validateDrawRequest(body, { maxParticipants = 60 } = {}) {
     }
 
     const exclusions = Array.isArray(raw?.exclusions) ? raw.exclusions.map(str).filter(Boolean) : [];
-    return { id, name, phone, exclusions: [...new Set(exclusions)] };
+    return { id, name, phone, guardianId, guardianName: null, exclusions: [...new Set(exclusions)] };
   });
+
+  const byId = new Map(participants.map((p) => [p.id, p]));
+  for (const p of participants) {
+    if (!p.guardianId) continue;
+    const guardian = byId.get(p.guardianId);
+    if (!guardian || guardian.id === p.id) {
+      errors.push(`${p.name}: elige a otro integrante para recibir sus mensajes.`);
+    } else if (guardian.guardianId) {
+      errors.push(`${p.name}: sus mensajes deben llegarle a alguien con celular propio, y ${guardian.name} no tiene.`);
+    } else {
+      p.phone = guardian.phone;
+      p.guardianName = guardian.name;
+      // Quien recibe sus mensajes vería a quién le regala: si le tocara ella misma, se arruina su sorpresa.
+      if (!p.exclusions.includes(guardian.id)) p.exclusions.push(guardian.id);
+    }
+  }
 
   for (const p of participants) {
     for (const ex of p.exclusions) {

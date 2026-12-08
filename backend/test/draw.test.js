@@ -70,3 +70,22 @@ test('la revisión independiente detecta resultados inválidos', () => {
   assert.deepEqual(failed([['Ana', 'Caro'], ['Beto', 'Ana'], ['Caro', 'Beto']]), ['restricciones']);
   assert.deepEqual(failed([['Ana', 'Beto'], ['Beto', 'Caro']]), ['regalan', 'reciben']);
 });
+
+test('a los hijos nunca les toca regalarle a quien recibe sus mensajes', async () => {
+  const { validateDrawRequest } = await import('../src/validation.js');
+  const { participants } = validateDrawRequest({
+    participants: [
+      { id: 'l', name: 'Lupe', phone: '+525577777777' },
+      { id: 'm', name: 'Mateo', guardianId: 'l' },
+      { id: 's', name: 'Sofi', guardianId: 'l' },
+      { id: 'x', name: 'Xavi', phone: '+525588888888' },
+    ],
+  });
+  assert.equal(participants.find((p) => p.id === 'm').phone, '+525577777777');
+  for (let i = 0; i < 300; i++) {
+    const { assignments } = drawAssignments(participants);
+    assertValid(participants, assignments);
+    assert.notEqual(assignments.get('m'), 'l');
+    assert.notEqual(assignments.get('s'), 'l');
+  }
+});

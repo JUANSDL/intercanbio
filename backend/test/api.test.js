@@ -197,3 +197,49 @@ test('sorteo real: envía un SMS a cada quien y no filtra asignaciones', async (
   const gone = await call(`/api/draw/${data.drawId}/retry`, { body: {} });
   assert.equal(gone.status, 404);
 });
+
+test('integrantes sin celular: su mensaje le llega a su mamá y nunca les toca regalarle a ella', async () => {
+  const family = [
+    { id: 'l', name: 'Lupe', phone: '+52 55 7777 7777', exclusions: [] },
+    { id: 'm', name: 'Mateo', phone: '', guardianId: 'l', exclusions: [] },
+    { id: 's', name: 'Sofi', phone: '', guardianId: 'l', exclusions: [] },
+    { id: 'x', name: 'Xavi', phone: '+52 55 8888 0000', exclusions: [] },
+    { id: 'y', name: 'Yola', phone: '+52 55 9999 9999', exclusions: [] },
+  ];
+
+  // Errores claros: responsable inexistente o sin celular propio.
+  const noGuardian = family.map((p) => (p.id === 'm' ? { ...p, guardianId: 'zzz' } : p));
+  let res = await call('/api/dry-run', { body: { participants: noGuardian, event } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /Mateo: elige a otro integrante/);
+  const chained = family.map((p) => (p.id === 's' ? { ...p, guardianId: 'm' } : p));
+  res = await call('/api/dry-run', { body: { participants: chained, event } });
+  assert.match((await res.json()).error, /Mateo no tiene/);
+
+  res = await call('/api/dry-run', { body: { participants: family, event } });
+  const dry = await res.json();
+  assert.equal(res.status, 200);
+  assert.ok(dry.checks.find((c) => c.id === 'responsables').ok);
+
+  failing.add('+525588880000'); // Xavi falla para probar el reintento
+  const start = outbox.length;
+  res = await call('/api/draw', { body: { participants: family, event } });
+  const data = await res.json();
+  assert.equal(res.status, 201);
+  assert.equal(data.results.find((r) => r.id === 'm').deliversTo, 'Lupe');
+
+  const sent = outbox.slice(start);
+  const toLupe = sent.filter((m) => m.to === '+525577777777');
+  assert.equal(toLupe.length, 3);
+  const mateo = toLupe.find((m) => m.body.includes('para Mateo'));
+  assert.match(mateo.body, /^¡Hola Lupe! Este mensaje es para Mateo\. Ya se realizó el sorteo del intercambio familiar\. A Mateo le tocó regalarle a: (Sofi|Xavi|Yola)\./);
+  const sofi = toLupe.find((m) => m.body.includes('para Sofi'));
+  assert.doesNotMatch(sofi.body, /regalarle a: Lupe/);
+
+  // Reintento de Xavi con su número corregido.
+  failing.clear();
+  res = await call(`/api/draw/${data.drawId}/retry`, { body: { phones: { x: '+52 55 8888 8888' } } });
+  const retried = await res.json();
+  assert.equal(retried.complete, true);
+  await call(`/api/draw/${data.drawId}`, { method: 'DELETE' });
+});

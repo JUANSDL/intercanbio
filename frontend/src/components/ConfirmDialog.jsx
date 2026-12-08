@@ -29,7 +29,11 @@ export default function ConfirmDialog({ open, participants, hasPreviousDraw, sms
         {participants.map((p) => (
           <li key={p.id}>
             <span>{p.name}</span>
-            <span className="muted">{formatPhone(p.phone)}</span>
+            <span className="muted">
+              {p.guardianId
+                ? `al celular de ${participants.find((q) => q.id === p.guardianId)?.name ?? '?'}`
+                : formatPhone(p.phone)}
+            </span>
           </li>
         ))}
       </ul>
