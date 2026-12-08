@@ -1,10 +1,12 @@
 import express from 'express';
 import cors from 'cors';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { drawAssignments, verifyAssignments } from './draw.js';
 import { validateDrawRequest, normalizePhone, E164 } from './validation.js';
 import { createSmsSender, buildMessage } from './sms.js';
 import { createDraw, getDraw, deleteDraw, purgeExpired, toView, sendPending, refreshDelivery } from './store.js';
+import { createLinkStore, linkDrawView, sealResult } from './links.js';
 
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
@@ -60,7 +62,11 @@ function requireAccessKey(accessKey) {
   };
 }
 
-export function createApp(env = process.env, { sender = createSmsSender(env), smsDelayMs = 500 } = {}) {
+export function createApp(
+  env = process.env,
+  { sender = createSmsSender(env), smsDelayMs = 500, links = createLinkStore(env.LINKS_FILE || fileURLToPath(new URL('../data/ligas.json', import.meta.url))) } = {},
+) {
+  const linkTtlDays = Number(env.LINK_TTL_DAYS) > 0 ? Number(env.LINK_TTL_DAYS) : 60;
   const ttlHours = Number(env.DRAW_TTL_HOURS) > 0 ? Number(env.DRAW_TTL_HOURS) : 24;
   const maxParticipants = Number(env.MAX_PARTICIPANTS) > 0 ? Number(env.MAX_PARTICIPANTS) : 60;
   const accessKey = (env.ACCESS_KEY || '').trim();
@@ -83,6 +89,7 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
 
   const auth = requireAccessKey(accessKey);
   const limitWrites = rateLimit({ windowMs: 15 * 60_000, max: Number(env.RATE_LIMIT_MAX) || 30 });
+  const limitOpens = rateLimit({ windowMs: 15 * 60_000, max: 120 });
 
   const requireSms = (_req, res, next) => {
     if (sender.mode === 'disabled') {
@@ -116,7 +123,7 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
    * si se pide, la cuenta y los números en Twilio. Las comprobaciones con ok: false
    * bloquean el envío; ok: null es solo un aviso.
    */
-  async function drawAndVerify(participants, event, { includeTwilio }) {
+  async function drawAndVerify(participants, event, { includeTwilio, channel = 'sms' }) {
     const checks = [
       {
         id: 'datos',
@@ -145,7 +152,9 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
     });
     checks.push({ id: 'mensajes', ok: messagesOk, label: 'Hay un mensaje listo para cada integrante' });
 
-    if (includeTwilio) {
+    if (channel === 'link') {
+      // Las ligas se mandan por WhatsApp: Twilio no participa.
+    } else if (includeTwilio) {
       checks.push(...(await sender.preflight(participants)));
     } else {
       checks.push({ id: 'twilio', ok: null, label: 'Twilio no está configurado: no se revisaron la cuenta ni los números' });
@@ -174,6 +183,7 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
     const { participants, event } = validateDrawRequest(req.body, { maxParticipants });
     const { method, checks, failed } = await drawAndVerify(participants, event, {
       includeTwilio: sender.mode !== 'disabled',
+      channel: req.body?.channel === 'link' ? 'link' : 'sms',
     });
     if (failed.length) return blocked(res, checks, failed);
     return res.json({
@@ -257,6 +267,65 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
       record.busy = false;
     }
     return res.json(toView(record));
+  });
+
+  // Sorteo con ligas privadas (gratis, se mandan por WhatsApp). Cada liga lleva su
+  // resultado cifrado con su propia llave; el servidor no guarda resultados ni llaves.
+  app.post('/api/links', auth, limitWrites, async (req, res) => {
+    const { participants, event } = validateDrawRequest(req.body, { maxParticipants });
+    const { assignments, checks, failed } = await drawAndVerify(participants, event, { includeTwilio: false, channel: 'link' });
+    if (failed.length) {
+      console.warn(`[ligas] Bloqueado: ${failed.map((c) => c.id).join(', ')}`);
+      return res.status(422).json({
+        error: `No se creó ninguna liga porque algo no cuadra: ${failed[0].detail ?? failed[0].label}.`.replace('..', '.'),
+        code: 'CHECKS_FAILED',
+        checks,
+      });
+    }
+
+    const byId = new Map(participants.map((p) => [p.id, p]));
+    const extras = new Map(
+      participants.map((p) => [
+        p.id,
+        {
+          whatsapp: p.phone,
+          sealed: sealResult({
+            v: 1,
+            name: p.name,
+            to: byId.get(assignments.get(p.id)).name,
+            guardian: p.guardianName ?? null,
+            budget: event.budget || null,
+            date: event.date || null,
+            notes: event.notes || null,
+          }),
+        },
+      ]),
+    );
+    const sealedOk = participants.every((p) => /^[\w-]+\.[\w-]{43}$/.test(extras.get(p.id).sealed));
+    checks.push({ id: 'ligas', ok: sealedOk, label: 'Cada integrante tiene su propia liga cifrada' });
+    if (!sealedOk) return res.status(500).json({ error: 'No se pudieron crear las ligas. Intenta de nuevo.' });
+
+    const draw = links.create({ participants, checks, ttlDays: linkTtlDays });
+    console.log(`[ligas] ${draw.drawId}: ${participants.length} ligas creadas`);
+    return res.status(201).json(linkDrawView(draw, extras));
+  });
+
+  app.get('/api/links/:id', auth, (req, res) => {
+    const draw = links.get(req.params.id);
+    if (!draw) return res.status(404).json({ error: 'Este sorteo ya no está en el servidor.', code: 'DRAW_NOT_FOUND' });
+    return res.json(linkDrawView(draw));
+  });
+
+  app.delete('/api/links/:id', auth, (req, res) => {
+    links.delete(req.params.id);
+    res.status(204).end();
+  });
+
+  // Lo llama la página de la liga al revelar el resultado: solo registra que se abrió.
+  app.post('/api/open/:linkId', limitOpens, (req, res) => {
+    const opened = links.open(String(req.params.linkId).slice(0, 64));
+    if (!opened) return res.status(404).json({ error: 'Liga desconocida.' });
+    return res.json(opened);
   });
 
   // Borra el sorteo de la memoria (ya no se podrá reintentar).

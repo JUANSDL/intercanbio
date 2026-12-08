@@ -1,6 +1,11 @@
-# Intercambio de regalos por SMS
+# Intercambio de regalos por WhatsApp o SMS
 
-Aplicación para organizar el intercambio de regalos de la familia: anotas a los participantes con su celular, defines restricciones ("a Ana no le puede tocar Beto"), y el sorteo le manda a cada persona un SMS con el nombre de quien le tocó. **Nadie ve los resultados**: ni la página, ni quien organiza, ni los logs del servidor.
+Aplicación para organizar el intercambio de regalos de la familia: anotas a los participantes con su celular, defines restricciones ("a Ana no le puede tocar Beto"), y el sorteo le da a cada persona su resultado de una de dos formas:
+
+- **Liga privada por WhatsApp (gratis, sin Twilio).** La página crea una liga por persona y la mandas con el botón "Mandar por WhatsApp". Al abrirla, cada quien ve solo a quién le regala.
+- **SMS automático con Twilio (de paga).** El servidor manda un SMS a cada celular.
+
+En ambos casos **nadie ve los resultados**: ni la página, ni quien organiza, ni los logs del servidor.
 
 ```
 intercanbio/
@@ -10,7 +15,20 @@ intercanbio/
 └── render.yaml                Blueprint opcional para Render
 ```
 
-## Cómo funciona
+## Ligas privadas por WhatsApp (gratis)
+
+1. Prueba el sorteo y pulsa **Realizar sorteo y crear ligas** (`POST /api/links`). El servidor hace las mismas revisiones que para los SMS (sin Twilio) y, si algo no cuadra, no crea ninguna liga.
+2. Para cada integrante, la página muestra **Mandar por WhatsApp**: abre WhatsApp con el mensaje y la liga ya escritos para su número. Las ligas de los niños sin celular van al WhatsApp de quien los cuida.
+3. Cada quien abre su liga, confirma que es para él o ella y ve a quién le regala, con presupuesto, fecha y notas.
+
+Cómo se protege el secreto:
+
+- Cada resultado se cifra con su propia llave (AES-256-GCM) y la llave va en la liga después del `#` (`…/intercanbio/#ver=<id>.<datos>.<llave>`). Esa parte nunca se manda a GitHub Pages ni al servidor: el resultado se descifra en el teléfono de quien abre la liga.
+- El servidor **no guarda resultados ni llaves**. Solo registra en `backend/data/ligas.json` (ignorado por git) los nombres y cuándo se abrió cada liga, para que veas en "Ver quién ya la abrió" cuántos faltan.
+- Si alguien abre una liga antes que su dueño, al dueño le aparece "Esta liga ya se había abierto antes (fecha)". Quien organiza puede mandar las ligas, pero no debe abrirlas.
+- Las ligas funcionan aunque el servidor esté apagado; solo el registro de quién ya abrió necesita que esté encendido.
+
+## Cómo funciona (SMS)
 
 | Paso | Qué pasa |
 | --- | --- |
@@ -76,6 +94,8 @@ Copia `backend/.env.example` a `backend/.env` y rellénalo:
 | `ACCESS_KEY` | Muy recomendable | Clave que escribes en la página para poder sortear. Sin ella, cualquiera que descubra la URL del backend podría mandar SMS con tu saldo. |
 | `SMS_MODE` | No | `mock` simula los envíos sin gastar saldo; los números que terminan en `0000` fallan a propósito para probar los reintentos. |
 | `DRAW_TTL_HOURS` | No | Horas que se guarda un sorteo para reintentar (24). |
+| `LINKS_FILE` | No | Archivo del registro de ligas abiertas (`backend/data/ligas.json`). Solo guarda nombres y fechas. |
+| `LINK_TTL_DAYS` | No | Días que se guarda ese registro (60). |
 | `MAX_PARTICIPANTS` | No | Máximo de participantes por sorteo (60). |
 | `RATE_LIMIT_MAX` | No | Peticiones de escritura por IP cada 15 minutos (30). |
 
@@ -193,11 +213,15 @@ Todas las rutas `/api/*` aceptan la cabecera `X-Access-Key` (obligatoria si defi
 | Método y ruta | Cuerpo | Respuesta |
 | --- | --- | --- |
 | `GET /health` | | `{ ok, smsMode, accessKeyRequired, maxParticipants }` |
-| `POST /api/dry-run` | `{ participants, event }` | `{ ok, participants, restrictive, message, checks }` o `422 { error, checks }` si algo no cuadra |
+| `POST /api/dry-run` | `{ participants, event, channel? }` (`"link"` omite las revisiones de Twilio) | `{ ok, participants, restrictive, message, checks }` o `422 { error, checks }` si algo no cuadra |
 | `POST /api/draw` | `{ participants, event }` | `201 { drawId, expiresAt, summary, complete, checks, results }`, o `422 { error, checks }` sin enviar nada |
 | `GET /api/draw/:id` | `?refresh=1` consulta la entrega en Twilio | igual que arriba |
 | `POST /api/draw/:id/retry` | `{ phones?: { [id]: "+52…" } }` | igual que arriba |
 | `DELETE /api/draw/:id` | | `204` |
+| `POST /api/links` | `{ participants, event }` | `201 { drawId, summary, checks, results }`; cada resultado trae `linkId`, `sealed` (resultado cifrado + llave) y `whatsapp`, que el servidor no guarda. `422` sin crear nada si algo no cuadra |
+| `GET /api/links/:id` | | Estado de cada liga (`ready` u `opened`, con `openedAt`), sin ligas |
+| `DELETE /api/links/:id` | | `204` |
+| `POST /api/open/:linkId` | (sin clave de acceso) | La llama la página de la liga al revelar el resultado: `{ firstOpen, openedAt }` |
 
 ```json
 {

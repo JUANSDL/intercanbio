@@ -901,3 +901,168 @@ textarea {
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+/* ---------- Página de la liga privada ---------- */
+
+.reveal-page {
+  min-height: 100dvh;
+  background: var(--paper);
+}
+
+.reveal {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 1rem 1.25rem 3rem;
+  text-align: center;
+}
+
+.reveal .pinata {
+  float: none;
+  display: block;
+  width: 150px;
+  margin: -2.4rem auto 0.5rem;
+}
+
+.reveal-title {
+  font-family: var(--display);
+  font-size: clamp(1.8rem, 7vw, 2.6rem);
+  line-height: 1.1;
+  margin: 0.5rem 0 0.75rem;
+  text-wrap: balance;
+}
+
+.reveal-lead {
+  font-size: 1.1rem;
+  color: var(--muted);
+  margin: 1.5rem 0 1.25rem;
+  text-wrap: pretty;
+}
+
+.reveal-name {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(2.8rem, 15vw, 5rem);
+  line-height: 1;
+  color: var(--rojo-navidad);
+  margin: 0 0 2rem;
+  overflow-wrap: anywhere;
+  animation: reveal-pop 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+
+@keyframes reveal-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+.reveal-details {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 auto 1.5rem;
+  padding: 1rem 1.25rem;
+  text-align: left;
+  border: 2px dashed var(--dorado);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.reveal-details dt {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.reveal-details dd {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.reveal-foot {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-name {
+    animation: none;
+  }
+}
+
+/* ---------- Ligas para el organizador ---------- */
+
+.channel-picker {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.channel-picker legend {
+  font-weight: 700;
+  margin-bottom: 0.4rem;
+}
+
+.channel-option {
+  display: flex;
+  gap: 0.7rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.9rem;
+  border: 2px solid var(--line);
+  border-radius: var(--r-field);
+  cursor: pointer;
+}
+
+.channel-option:has(input:checked) {
+  border-color: var(--verde-pino);
+  background: var(--verde-tint);
+}
+
+.channel-option input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: 0.2rem 0 0;
+  padding: 0;
+  accent-color: var(--verde-pino);
+}
+
+.channel-option:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.channel-option small {
+  display: block;
+  color: var(--muted);
+}
+
+.link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.btn-whatsapp {
+  background: #128c4a;
+  color: #fff;
+  border-color: #128c4a;
+}
+
+.btn-whatsapp:hover:not(:disabled) {
+  background: #0d6e3a;
+}
+
+.dot.is-sent {
+  background: var(--dorado);
+}
+
+a.btn {
+  text-decoration: none;
+}
+
+.status-list .link-actions {
+  margin-left: 1.45rem;
+}

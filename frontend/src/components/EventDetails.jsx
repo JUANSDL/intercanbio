@@ -1,6 +1,6 @@
 import { buildMessage, smsSegments } from '../lib/message.js';
 
-export default function EventDetails({ event, setEvent, participants }) {
+export default function EventDetails({ event, setEvent, participants, channel = 'sms' }) {
   const set = (key) => (e) => setEvent((prev) => ({ ...prev, [key]: e.target.value }));
   const adult = participants.find((p) => !p.guardianId);
   const sampleGiver = adult?.name || 'Lupe';
@@ -33,6 +33,9 @@ export default function EventDetails({ event, setEvent, participants }) {
         </label>
       </div>
 
+      {channel === 'link' ? (
+        <p className="muted small">El presupuesto, la fecha y las notas aparecen en la liga de cada quien, debajo del nombre que le tocó.</p>
+      ) : (
       <figure className="sms-preview">
         <figcaption>Así le llegará el SMS a {adult ? sampleGiver : 'cada persona'}</figcaption>
         <p className="bubble">{preview}</p>
@@ -51,6 +54,7 @@ export default function EventDetails({ event, setEvent, participants }) {
           {unicode ? ' (los acentos reducen el espacio a 70 caracteres por SMS)' : ''}.
         </small>
       </figure>
+      )}
     </div>
   );
 }
