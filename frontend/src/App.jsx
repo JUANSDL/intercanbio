@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import PapelPicado from './components/PapelPicado.jsx';
+import Pinata from './components/Pinata.jsx';
 import ServerPanel, { ENV_URL } from './components/ServerPanel.jsx';
 import Participants from './components/Participants.jsx';
 import EventDetails from './components/EventDetails.jsx';
@@ -137,6 +138,7 @@ export default function App() {
       <header className="hero">
         <PapelPicado />
         <div className="hero-text">
+          <Pinata />
           <h1>Intercambio de regalos</h1>
           <p>
             Anota a la familia, sortea y a cada quien le llega por SMS a quién le regala. Nadie ve los resultados en

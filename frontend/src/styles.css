@@ -16,6 +16,9 @@
   --rojo: #b3261e;
   --rojo-tint: #fcebea;
   --ambar-tint: #fff4dc;
+  --rojo-navidad: #c8102e;
+  --verde-pino: #0f6b3a;
+  --dorado: #e2a21b;
 
   --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
   --body: 'Atkinson Hyperlegible', 'Segoe UI', system-ui, sans-serif;
@@ -75,6 +78,8 @@ textarea {
 }
 
 .flag {
+  transform-box: fill-box;
+  transform-origin: 50% 0;
   animation: sway 1.6s cubic-bezier(0.3, 0.7, 0.4, 1) both;
   animation-delay: calc(var(--i) * 45ms);
 }
@@ -95,8 +100,37 @@ textarea {
   }
 }
 
+/* Piñata de siete picos: cuelga del papel picado y se balancea al cargar. */
+.pinata {
+  float: right;
+  width: clamp(104px, 26vw, 210px);
+  margin: -2.9rem -0.5rem 0.5rem 0.75rem;
+  overflow: visible;
+}
+
+.pinata-swing {
+  transform-origin: 100px 0;
+  animation: pinata-swing 2.6s cubic-bezier(0.35, 0.6, 0.3, 1) 0.6s both;
+}
+
+@keyframes pinata-swing {
+  0% {
+    transform: rotate(14deg);
+  }
+  35% {
+    transform: rotate(-8deg);
+  }
+  65% {
+    transform: rotate(4deg);
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .flag {
+  .flag,
+  .pinata-swing {
     animation: none;
   }
 }
@@ -105,6 +139,12 @@ textarea {
   max-width: 44rem;
   margin: 0 auto;
   padding: 1.75rem 1.25rem 0;
+}
+
+.hero-text::after {
+  content: '';
+  display: block;
+  clear: both;
 }
 
 .hero h1 {
