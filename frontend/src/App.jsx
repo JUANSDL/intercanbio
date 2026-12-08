@@ -6,6 +6,7 @@ import Participants from './components/Participants.jsx';
 import EventDetails from './components/EventDetails.jsx';
 import ConfirmDialog from './components/ConfirmDialog.jsx';
 import Results from './components/Results.jsx';
+import Checklist from './components/Checklist.jsx';
 import { apiRequest, cleanBaseUrl } from './lib/api.js';
 import { phoneError } from './lib/phone.js';
 import { useStoredState } from './lib/useStoredState.js';
@@ -17,9 +18,16 @@ function localIssues(participants) {
   const missing = 3 - participants.length;
   if (participants.length === 0) issues.push('Agrega al menos 3 personas.');
   else if (missing > 0) issues.push(`Agrega ${missing} ${missing === 1 ? 'persona más' : 'personas más'} (mínimo 3).`);
+  const phones = new Map();
+  const names = new Map();
   for (const p of participants) {
     const err = phoneError(p.phone);
     if (err) issues.push(`${p.name}: ${err}`);
+    else if (phones.has(p.phone)) issues.push(`${p.name} y ${phones.get(p.phone)} tienen el mismo celular.`);
+    else phones.set(p.phone, p.name);
+    const key = p.name.trim().toLocaleLowerCase('es');
+    if (names.has(key)) issues.push(`Hay dos integrantes llamados "${p.name}".`);
+    names.set(key, true);
   }
   return issues;
 }
@@ -34,8 +42,8 @@ export default function App() {
 
   const [health, setHealth] = useState(null);
   const [busy, setBusy] = useState(null); // 'dry' | 'draw' | 'retry' | 'refresh' | 'finish'
-  const [dryRun, setDryRun] = useState(null); // { ok, message, signature }
-  const [error, setError] = useState(null); // { message, details }
+  const [dryRun, setDryRun] = useState(null); // { ok, message, checks, signature }
+  const [error, setError] = useState(null); // { message, details, checks }
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [expired, setExpired] = useState(false);
   const resultsRef = useRef(null);
@@ -49,8 +57,10 @@ export default function App() {
     }),
     [participants, event],
   );
-  const signature = JSON.stringify(payload.participants);
-  const dryRunCurrent = dryRun && dryRun.signature === signature;
+  // Cualquier cambio en integrantes o detalles obliga a revisar de nuevo antes de enviar.
+  const signature = JSON.stringify(payload);
+  const dryRunCurrent = Boolean(dryRun) && dryRun.signature === signature;
+  const verified = dryRunCurrent && dryRun.ok;
 
   async function call(kind, path, options) {
     setBusy(kind);
@@ -59,7 +69,7 @@ export default function App() {
       return await apiRequest(apiUrl, path, { accessKey, ...options });
     } catch (err) {
       if (err.code === 'DRAW_NOT_FOUND') setExpired(true);
-      setError({ message: err.message, details: err.details?.length > 1 ? err.details : [] });
+      setError({ message: err.message, details: err.details?.length > 1 ? err.details : [], checks: err.data?.checks });
       return null;
     } finally {
       setBusy(null);
@@ -72,9 +82,9 @@ export default function App() {
     setError(null);
     try {
       const data = await apiRequest(apiUrl, '/api/dry-run', { method: 'POST', body: payload, accessKey });
-      setDryRun({ ok: true, message: data.message, signature });
+      setDryRun({ ok: true, message: data.message, checks: data.checks, signature });
     } catch (err) {
-      if (err.status === 422) setDryRun({ ok: false, message: err.message, signature });
+      if (err.status === 422) setDryRun({ ok: false, message: err.message, checks: err.data?.checks, signature });
       else setError({ message: err.message, details: err.details?.length > 1 ? err.details : [] });
     } finally {
       setBusy(null);
@@ -83,8 +93,11 @@ export default function App() {
 
   async function runDraw() {
     setConfirmOpen(false);
-    const data = await call('draw', '/api/draw', { method: 'POST', body: payload, timeoutMs: 180_000 + participants.length * 2000 });
-    if (!data) return;
+    const data = await call('draw', '/api/draw', { method: 'POST', body: payload, timeoutMs: 180_000 + participants.length * 3000 });
+    if (!data) {
+      setDryRun(null); // algo dejó de cuadrar: hay que volver a revisar
+      return;
+    }
     setExpired(false);
     setDraw(data);
     requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
@@ -132,6 +145,7 @@ export default function App() {
   }
 
   const canSend = issues.length === 0 && Boolean(apiUrl) && !busy;
+  const canDraw = canSend && verified;
 
   return (
     <>
@@ -192,10 +206,10 @@ export default function App() {
           {!apiUrl && <p className="note warn">Configura la dirección del servidor arriba para poder sortear.</p>}
 
           <div className="draw-actions">
-            <button type="button" className="btn btn-secondary" onClick={runDryRun} disabled={!canSend}>
-              {busy === 'dry' ? 'Probando…' : 'Probar sorteo (sin enviar)'}
+            <button type="button" className={`btn ${verified ? 'btn-quiet' : 'btn-secondary'}`} onClick={runDryRun} disabled={!canSend}>
+              {busy === 'dry' ? 'Revisando…' : verified ? 'Revisar de nuevo' : 'Probar sorteo (sin enviar)'}
             </button>
-            <button type="button" className="btn btn-primary btn-big" onClick={() => setConfirmOpen(true)} disabled={!canSend}>
+            <button type="button" className="btn btn-primary btn-big" onClick={() => setConfirmOpen(true)} disabled={!canDraw}>
               {busy === 'draw'
                 ? `Enviando ${participants.length} SMS…`
                 : draw
@@ -204,15 +218,21 @@ export default function App() {
             </button>
           </div>
           <p className="muted small">
-            La prueba revisa que las restricciones permitan un sorteo válido. No envía mensajes ni muestra resultados.
+            {verified
+              ? 'Todo cuadra. Al enviar, el servidor vuelve a revisar todo y, si algo no cuadra, no envía ningún mensaje.'
+              : 'Primero prueba el sorteo: revisa integrantes, duplicados, restricciones y Twilio sin enviar nada ni mostrar resultados. El botón de enviar se activa cuando todo cuadra.'}
           </p>
 
           <div aria-live="polite">
             {dryRun && (
-              <p className={`note ${dryRun.ok ? 'ok' : 'error'}`}>
-                {dryRun.message}
-                {!dryRunCurrent && ' (Cambiaste la lista desde esta prueba: vuelve a probar.)'}
-              </p>
+              <div className={`note ${!dryRunCurrent ? 'warn' : dryRun.ok ? 'ok' : 'error'}`}>
+                <p>
+                  {dryRunCurrent
+                    ? dryRun.message
+                    : 'Cambiaste algo desde la última prueba: vuelve a probar el sorteo antes de enviar.'}
+                </p>
+                {dryRunCurrent && <Checklist checks={dryRun.checks} />}
+              </div>
             )}
             {busy === 'draw' && (
               <p className="note">Enviando los mensajes uno por uno. Con {participants.length} personas tarda unos {Math.ceil(participants.length * 0.7)} segundos.</p>
@@ -225,6 +245,7 @@ export default function App() {
                     {error.details.map((d) => <li key={d}>{d}</li>)}
                   </ul>
                 )}
+                <Checklist checks={error.checks} />
               </div>
             )}
           </div>

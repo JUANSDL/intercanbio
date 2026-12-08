@@ -672,12 +672,6 @@ textarea {
 
 /* ---------- Resultados ---------- */
 
-.results-summary {
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 1.3rem;
-  margin-bottom: 0.3rem;
-}
 
 .status-list {
   margin: 1.25rem 0;
@@ -806,4 +800,84 @@ textarea {
   .fix-phone {
     margin-left: 1.45rem;
   }
+}
+
+/* ---------- Comprobaciones ---------- */
+
+.checklist {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.checklist li {
+  display: grid;
+  grid-template-columns: 1.4rem 1fr;
+  align-items: start;
+  gap: 0.4rem;
+}
+
+.check-icon {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--verde);
+}
+
+.checklist .is-error .check-icon {
+  background: var(--rojo);
+}
+
+.checklist .is-warn .check-icon {
+  background: var(--cempasuchil);
+}
+
+.checklist .is-error {
+  font-weight: 700;
+}
+
+.check-detail {
+  display: block;
+  font-weight: 400;
+  color: var(--rojo);
+}
+
+.verdict {
+  padding: 1.1rem 1.2rem;
+  border-radius: var(--r-panel);
+  border: 2px solid var(--verde);
+  background: var(--verde-tint);
+}
+
+.verdict.is-error {
+  border-color: var(--rojo);
+  background: var(--rojo-tint);
+}
+
+.verdict-title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  margin-bottom: 0.4rem;
+}
+
+.verdict + .muted {
+  margin-top: 1rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

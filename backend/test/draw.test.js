@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { drawAssignments, DrawError } from '../src/draw.js';
+import { drawAssignments, verifyAssignments, DrawError } from '../src/draw.js';
 
 const people = (names, exclusions = {}) =>
   names.map((name) => ({ id: name, name, exclusions: exclusions[name] ?? [] }));
@@ -59,4 +59,14 @@ test('error claro si es imposible', () => {
 
 test('pide al menos 3 participantes', () => {
   assert.throws(() => drawAssignments(people(['Ana', 'Beto'])), /al menos 3/);
+});
+
+test('la revisión independiente detecta resultados inválidos', () => {
+  const ps = people(['Ana', 'Beto', 'Caro'], { Ana: ['Caro'] });
+  assert.ok(verifyAssignments(ps, drawAssignments(ps).assignments).every((c) => c.ok));
+
+  const failed = (pairs) => verifyAssignments(ps, new Map(pairs)).filter((c) => !c.ok).map((c) => c.id);
+  assert.deepEqual(failed([['Ana', 'Beto'], ['Beto', 'Beto'], ['Caro', 'Ana']]), ['reciben', 'propio']);
+  assert.deepEqual(failed([['Ana', 'Caro'], ['Beto', 'Ana'], ['Caro', 'Beto']]), ['restricciones']);
+  assert.deepEqual(failed([['Ana', 'Beto'], ['Beto', 'Caro']]), ['regalan', 'reciben']);
 });

@@ -85,6 +85,31 @@ function randomizedMatching(ids, allowed) {
 }
 
 /**
+ * Revisión independiente del resultado, antes de enviar nada. No confía en el
+ * algoritmo: vuelve a comprobar cada regla desde cero. Devuelve la lista de
+ * comprobaciones (sin revelar ninguna asignación).
+ */
+export function verifyAssignments(participants, assignments) {
+  const ids = new Set(participants.map((p) => p.id));
+  const givers = [...assignments.keys()];
+  const receivers = [...assignments.values()];
+  const n = participants.length;
+
+  const everyoneGives = givers.length === n && participants.every((p) => assignments.has(p.id));
+  const receiversKnown = receivers.every((r) => ids.has(r));
+  const everyoneReceives = new Set(receivers).size === n && receiversKnown;
+  const nobodySelf = participants.every((p) => assignments.get(p.id) !== p.id);
+  const restrictionsOk = participants.every((p) => !p.exclusions.includes(assignments.get(p.id)));
+
+  return [
+    { id: 'regalan', ok: everyoneGives, label: `Los ${n} integrantes tienen a quién regalarle, una sola vez cada uno` },
+    { id: 'reciben', ok: everyoneReceives, label: 'Cada integrante recibe exactamente un regalo, sin duplicados' },
+    { id: 'propio', ok: nobodySelf, label: 'A nadie le tocó regalarse a sí mismo' },
+    { id: 'restricciones', ok: restrictionsOk, label: 'Se respetan todas las restricciones' },
+  ];
+}
+
+/**
  * Sortea quién le regala a quién.
  *
  * @param {{id: string, name: string, exclusions: string[]}[]} participants

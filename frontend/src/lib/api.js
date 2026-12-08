@@ -1,10 +1,11 @@
 export class ApiError extends Error {
-  constructor(message, { status = 0, code = null, details = [] } = {}) {
+  constructor(message, { status = 0, code = null, details = [], data = null } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.data = data;
   }
 }
 
@@ -51,6 +52,7 @@ export async function apiRequest(baseUrl, path, { method = 'GET', body, accessKe
       status: response.status,
       code: data?.code ?? null,
       details: data?.details ?? [],
+      data,
     });
   }
   return data;

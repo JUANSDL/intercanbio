@@ -1,9 +1,9 @@
 import express from 'express';
 import cors from 'cors';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { drawAssignments } from './draw.js';
+import { drawAssignments, verifyAssignments } from './draw.js';
 import { validateDrawRequest, normalizePhone, E164 } from './validation.js';
-import { createSmsSender } from './sms.js';
+import { createSmsSender, buildMessage } from './sms.js';
 import { createDraw, getDraw, deleteDraw, purgeExpired, toView, sendPending, refreshDelivery } from './store.js';
 
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
@@ -111,6 +111,47 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
     return next();
   };
 
+  /**
+   * Sortea y revisa TODO antes de enviar: datos, resultado del sorteo, mensajes y,
+   * si se pide, la cuenta y los números en Twilio. Las comprobaciones con ok: false
+   * bloquean el envío; ok: null es solo un aviso.
+   */
+  async function drawAndVerify(participants, event, { includeTwilio }) {
+    const checks = [
+      {
+        id: 'datos',
+        ok: true,
+        label: `${participants.length} integrantes con nombre y celular propios, sin repetir y en formato válido`,
+      },
+    ];
+    const { assignments, method } = drawAssignments(participants);
+    checks.push(...verifyAssignments(participants, assignments));
+
+    const byId = new Map(participants.map((p) => [p.id, p]));
+    const messagesOk = participants.every((p) => {
+      const receiver = byId.get(assignments.get(p.id));
+      if (!receiver) return false;
+      const body = buildMessage({ giverName: p.name, receiverName: receiver.name, event });
+      return body.includes(receiver.name) && body.length <= 1600;
+    });
+    checks.push({ id: 'mensajes', ok: messagesOk, label: 'Hay un mensaje listo para cada integrante' });
+
+    if (includeTwilio) {
+      checks.push(...(await sender.preflight(participants)));
+    } else {
+      checks.push({ id: 'twilio', ok: null, label: 'Twilio no está configurado: no se revisaron la cuenta ni los números' });
+    }
+
+    return { assignments, method, checks, failed: checks.filter((c) => c.ok === false) };
+  }
+
+  const blocked = (res, checks, failed) =>
+    res.status(422).json({
+      error: `No se envió ningún mensaje porque algo no cuadra: ${failed[0].detail ?? failed[0].label}.`.replace('..', '.'),
+      code: 'CHECKS_FAILED',
+      checks,
+    });
+
   app.get('/', (_req, res) => {
     res.type('text').send('API del intercambio de regalos. Usa /health para comprobar el estado.');
   });
@@ -120,26 +161,35 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
   });
 
   // Prueba: comprueba que el sorteo es posible. No guarda nada ni devuelve asignaciones.
-  app.post('/api/dry-run', auth, limitWrites, (req, res) => {
-    const { participants } = validateDrawRequest(req.body, { maxParticipants });
-    const { method } = drawAssignments(participants);
-    res.json({
+  app.post('/api/dry-run', auth, limitWrites, async (req, res) => {
+    const { participants, event } = validateDrawRequest(req.body, { maxParticipants });
+    const { method, checks, failed } = await drawAndVerify(participants, event, {
+      includeTwilio: sender.mode !== 'disabled',
+    });
+    if (failed.length) return blocked(res, checks, failed);
+    return res.json({
       ok: true,
       participants: participants.length,
       restrictive: method === 'matching',
+      checks,
       message:
         method === 'matching'
-          ? 'El sorteo es posible, aunque las restricciones dejan pocas combinaciones.'
-          : 'El sorteo es posible con estas restricciones.',
+          ? 'Todo cuadra: el sorteo es posible, aunque las restricciones dejan pocas combinaciones.'
+          : 'Todo cuadra: el sorteo es posible y está listo para enviarse.',
     });
   });
 
-  // Sorteo real: sortea, envía los SMS y devuelve solo el estado de cada envío.
+  // Sorteo real: verifica todo, y solo si todo cuadra envía los SMS. Devuelve solo el estado de cada envío.
   app.post('/api/draw', auth, limitWrites, requireSms, async (req, res) => {
     const { participants, event } = validateDrawRequest(req.body, { maxParticipants });
-    const { assignments } = drawAssignments(participants);
-    const record = createDraw({ participants, event, assignments, ttlHours });
-    console.log(`[sorteo] ${record.id}: ${participants.length} participantes, enviando SMS…`);
+    const { assignments, checks, failed } = await drawAndVerify(participants, event, { includeTwilio: true });
+    if (failed.length) {
+      console.warn(`[sorteo] Bloqueado antes de enviar: ${failed.map((c) => c.id).join(', ')}`);
+      return blocked(res, checks, failed);
+    }
+
+    const record = createDraw({ participants, event, assignments, checks, ttlHours });
+    console.log(`[sorteo] ${record.id}: ${participants.length} participantes verificados, enviando SMS…`);
 
     record.busy = true;
     try {
@@ -147,7 +197,7 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
     } finally {
       record.busy = false;
     }
-    res.status(201).json(toView(record));
+    return res.status(201).json(toView(record));
   });
 
   app.get('/api/draw/:id', auth, loadDraw, async (req, res) => {
@@ -160,16 +210,30 @@ export function createApp(env = process.env, { sender = createSmsSender(env), sm
     const record = req.draw;
     const phones = req.body?.phones && typeof req.body.phones === 'object' ? req.body.phones : {};
 
+    // Primero se valida todo y solo después se aplica: un número malo no deja cambios a medias.
     const errors = [];
+    const changes = new Map();
     for (const [id, raw] of Object.entries(phones)) {
       const p = record.participants.get(id);
-      if (!p) continue;
+      if (!p || (p.status !== 'failed' && p.status !== 'pending')) continue; // a quien ya lo recibió no se le cambia
       const phone = normalizePhone(raw);
-      if (p.status !== 'failed' && p.status !== 'pending') continue; // a quien ya lo recibió no se le cambia
       if (!E164.test(phone)) errors.push(`${p.name}: el teléfono debe estar en formato internacional.`);
-      else p.phone = phone;
+      else changes.set(id, phone);
+    }
+    const finalPhones = [...record.participants.values()].map((p) => ({ ...p, phone: changes.get(p.id) ?? p.phone }));
+    for (const [id, phone] of changes) {
+      const other = finalPhones.find((p) => p.id !== id && p.phone === phone);
+      if (other) errors.push(`${record.participants.get(id).name} quedaría con el mismo celular que ${other.name}.`);
     }
     if (errors.length) return res.status(400).json({ error: errors[0], details: errors });
+
+    // Los pendientes se revisan otra vez con Twilio antes de reenviar.
+    const toSend = finalPhones.filter((p) => p.status === 'failed' || p.status === 'pending');
+    const checks = await sender.preflight(toSend);
+    const failed = checks.filter((c) => c.ok === false);
+    if (failed.length) return blocked(res, checks, failed);
+
+    for (const [id, phone] of changes) record.participants.get(id).phone = phone;
 
     record.busy = true;
     try {

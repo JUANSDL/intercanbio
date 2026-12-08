@@ -5,9 +5,15 @@ import { createApp } from '../src/app.js';
 // Emisor falso que guarda los mensajes para verificar el contenido sin Twilio.
 const outbox = [];
 const failing = new Set();
+const fatal = new Set();
+let preflightProblem = null;
 const sender = {
   mode: 'mock',
+  async preflight() {
+    return [{ id: 'twilio-numeros', ok: !preflightProblem, label: 'Números válidos en Twilio', detail: preflightProblem }];
+  },
   async send({ to, body }) {
+    if (fatal.has(to)) throw Object.assign(new Error('auth'), { code: 20003 });
     if (failing.has(to)) throw Object.assign(new Error('fail'), { code: 21211 });
     outbox.push({ to, body });
     return { sid: `SM${outbox.length}` };
@@ -58,6 +64,9 @@ const call = (path, { method = 'POST', body, key = 'secreto', origin } = {}) =>
     body: body ? JSON.stringify(body) : undefined,
   });
 
+// Texto que solo aparece dentro de un SMS (revelaría a quién le tocó quién).
+const SECRET = /regalarle a:|receiver|assign/i;
+
 test('exige la clave de acceso', async () => {
   const res = await call('/api/dry-run', { body: { participants, event }, key: '' });
   assert.equal(res.status, 401);
@@ -72,13 +81,19 @@ test('CORS: permite GitHub Pages y localhost, rechaza otros orígenes', async ()
   assert.equal(evil.headers.get('access-control-allow-origin'), null);
 });
 
-test('dry-run valida sin enviar ni revelar resultados', async () => {
+test('dry-run revisa todo sin enviar ni revelar resultados', async () => {
   const res = await call('/api/dry-run', { body: { participants, event } });
   const data = await res.json();
   assert.equal(res.status, 200);
   assert.equal(data.ok, true);
   assert.equal(outbox.length, 0);
-  assert.deepEqual(Object.keys(data).sort(), ['message', 'ok', 'participants', 'restrictive']);
+  assert.deepEqual(Object.keys(data).sort(), ['checks', 'message', 'ok', 'participants', 'restrictive']);
+  assert.deepEqual(
+    data.checks.map((c) => c.id),
+    ['datos', 'regalan', 'reciben', 'propio', 'restricciones', 'mensajes', 'twilio-numeros'],
+  );
+  assert.ok(data.checks.every((c) => c.ok === true));
+  assert.doesNotMatch(JSON.stringify(data), SECRET);
 });
 
 test('dry-run imposible devuelve un error claro', async () => {
@@ -96,17 +111,51 @@ test('valida teléfonos y nombres repetidos', async () => {
   assert.equal(data.details.length, 2);
 });
 
+test('rechaza celulares repetidos', async () => {
+  const dup = [...participants, { id: 'e', name: 'Eva', phone: '+52 55 1111 1111', exclusions: [] }];
+  const res = await call('/api/dry-run', { body: { participants: dup, event } });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /Eva y Ana tienen el mismo celular/);
+});
+
+test('si la revisión con Twilio falla, no se envía ningún SMS', async () => {
+  preflightProblem = 'Revisa el número de: Caro.';
+  const res = await call('/api/draw', { body: { participants, event } });
+  const data = await res.json();
+  preflightProblem = null;
+  assert.equal(res.status, 422);
+  assert.equal(data.code, 'CHECKS_FAILED');
+  assert.match(data.error, /No se envió ningún mensaje.*Caro/);
+  assert.equal(data.drawId, undefined);
+  assert.equal(outbox.length, 0);
+});
+
+test('un error de cuenta detiene el lote en vez de fallar con todos', async () => {
+  fatal.add('+525511111111'); // Ana es la primera de la lista
+  const res = await call('/api/draw', { body: { participants, event } });
+  const data = await res.json();
+  fatal.clear();
+  assert.equal(res.status, 201);
+  assert.equal(outbox.length, 0);
+  assert.equal(data.complete, false);
+  assert.equal(data.summary.failed, 1);
+  assert.equal(data.summary.pending, 3);
+  assert.match(data.results.find((r) => r.id === 'b').error, /No se intentó/);
+  await call(`/api/draw/${data.drawId}`, { method: 'DELETE' });
+});
+
 test('sorteo real: envía un SMS a cada quien y no filtra asignaciones', async () => {
   failing.add('+525544444444');
   const res = await call('/api/draw', { body: { participants, event } });
   const data = await res.json();
   assert.equal(res.status, 201);
 
-  // Respuesta: solo estado por participante.
-  const json = JSON.stringify(data);
-  assert.doesNotMatch(json, /regalarle|receiver|assign/i);
+  // Respuesta: solo estado por participante y las comprobaciones superadas.
+  assert.doesNotMatch(JSON.stringify(data), SECRET);
+  assert.ok(data.checks.every((c) => c.ok === true));
   assert.equal(data.summary.sent, 3);
   assert.equal(data.summary.failed, 1);
+  assert.equal(data.complete, false);
   assert.equal(data.results.find((r) => r.id === 'd').status, 'failed');
 
   // Mensajes: formato correcto, nadie se saca a sí mismo, restricciones respetadas.
@@ -120,15 +169,20 @@ test('sorteo real: envía un SMS a cada quien y no filtra asignaciones', async (
   // Consola: ningún log revela a quién le tocó quién.
   for (const line of logs) assert.doesNotMatch(line, /regalarle|→|->/);
 
+  // Un número corregido no puede repetir el de otro integrante.
+  const dupRetry = await call(`/api/draw/${data.drawId}/retry`, { body: { phones: { d: '+52 55 3333 3333' } } });
+  assert.equal(dupRetry.status, 400);
+  assert.equal(outbox.length, 3);
+
   // Reintento solo a los fallidos, con teléfono corregido y sin volver a sortear.
   failing.clear();
-  const before = outbox.length;
   const retry = await call(`/api/draw/${data.drawId}/retry`, { body: { phones: { d: '+52 55 4444 4445' } } });
   const retried = await retry.json();
   assert.equal(retry.status, 200);
-  assert.equal(outbox.length, before + 1);
+  assert.equal(outbox.length, 4);
   assert.equal(outbox.at(-1).to, '+525544444445');
   assert.equal(retried.summary.failed, 0);
+  assert.equal(retried.complete, true);
   assert.equal(retried.results.find((r) => r.id === 'd').attempts, 2);
 
   // Las asignaciones no cambian: los 4 mensajes juntos forman una asignación válida.

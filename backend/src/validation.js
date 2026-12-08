@@ -37,6 +37,7 @@ export function validateDrawRequest(body, { maxParticipants = 60 } = {}) {
 
   const seenIds = new Set();
   const seenNames = new Map();
+  const seenPhones = new Map();
   const participants = rawParticipants.map((raw, index) => {
     const label = `Participante ${index + 1}`;
     const id = str(raw?.id) || `p${index + 1}`;
@@ -57,6 +58,11 @@ export function validateDrawRequest(body, { maxParticipants = 60 } = {}) {
 
     if (!E164.test(phone)) {
       errors.push(`${name || label}: el teléfono debe estar en formato internacional, p. ej. +52 55 1234 5678.`);
+    } else if (seenPhones.has(phone)) {
+      // Si dos personas comparten celular, una vería el resultado de la otra.
+      errors.push(`${name || label} y ${seenPhones.get(phone)} tienen el mismo celular. Cada integrante necesita su propio número.`);
+    } else {
+      seenPhones.set(phone, name || label);
     }
 
     const exclusions = Array.isArray(raw?.exclusions) ? raw.exclusions.map(str).filter(Boolean) : [];

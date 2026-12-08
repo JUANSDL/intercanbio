@@ -43,6 +43,12 @@ const TWILIO_ERRORS = {
   30008: 'Error desconocido del operador.',
 };
 
+/**
+ * Errores que afectan a todos los envíos (credenciales, remitente, límite de
+ * Twilio): ante uno de estos se detiene el lote para no seguir fallando.
+ */
+export const FATAL_SMS_CODES = new Set([20003, 20429, 21212, 21606]);
+
 /** Mensaje en español para el organizador. Nunca incluye el cuerpo del SMS. */
 export function describeSmsError(err) {
   const code = err?.code ?? err?.errorCode;
@@ -65,6 +71,9 @@ export function createSmsSender(env = process.env) {
     let counter = 0;
     return {
       mode: 'mock',
+      async preflight() {
+        return [{ id: 'twilio', ok: true, label: 'Modo simulación: no se revisó Twilio ni se enviarán SMS reales' }];
+      },
       async send({ to }) {
         await new Promise((r) => setTimeout(r, 50));
         if (to.endsWith('0000')) throw Object.assign(new Error('mock failure'), { code: 21211 });
@@ -79,6 +88,9 @@ export function createSmsSender(env = process.env) {
   if (!sid || !token || !from) {
     return {
       mode: 'disabled',
+      async preflight() {
+        return [{ id: 'twilio', ok: false, label: 'Twilio no está configurado en el servidor' }];
+      },
       async send() {
         throw Object.assign(new Error('Twilio no configurado'), { code: null });
       },
@@ -91,6 +103,75 @@ export function createSmsSender(env = process.env) {
   const client = twilio(sid, token);
   return {
     mode: 'twilio',
+    /**
+     * Revisa con Twilio, antes de enviar nada, que todo cuadre:
+     * cuenta activa, remitente propio, números reales y (en cuentas de prueba) verificados.
+     * La validación básica de Lookup v2 es gratuita.
+     */
+    async preflight(participants) {
+      const checks = [];
+
+      let account;
+      try {
+        account = await client.api.v2010.accounts(sid).fetch();
+      } catch (err) {
+        checks.push({ id: 'twilio-cuenta', ok: false, label: 'Cuenta de Twilio', detail: describeSmsError(err).message });
+        return checks;
+      }
+      checks.push({
+        id: 'twilio-cuenta',
+        ok: account.status === 'active',
+        label: 'Cuenta de Twilio activa',
+        detail: account.status === 'active' ? null : `La cuenta está "${account.status}".`,
+      });
+
+      try {
+        const owned = await client.incomingPhoneNumbers.list({ phoneNumber: from, limit: 1 });
+        checks.push({
+          id: 'twilio-remitente',
+          ok: owned.length > 0,
+          label: 'El número que envía los SMS pertenece a tu cuenta',
+          detail: owned.length ? null : `${from} no aparece en tus números de Twilio. Revisa TWILIO_PHONE_NUMBER.`,
+        });
+      } catch (err) {
+        checks.push({ id: 'twilio-remitente', ok: false, label: 'Número remitente', detail: describeSmsError(err).message });
+      }
+
+      const invalid = [];
+      for (const p of participants) {
+        try {
+          const info = await client.lookups.v2.phoneNumbers(p.phone).fetch();
+          if (!info.valid) invalid.push(p.name);
+        } catch {
+          invalid.push(p.name);
+        }
+      }
+      checks.push({
+        id: 'twilio-numeros',
+        ok: invalid.length === 0,
+        label: 'Twilio confirma que todos los celulares son números válidos',
+        detail: invalid.length ? `Revisa el número de: ${invalid.join(', ')}.` : null,
+      });
+
+      if (account.type === 'Trial') {
+        try {
+          const verified = new Set((await client.outgoingCallerIds.list({ limit: 1000 })).map((c) => c.phoneNumber));
+          const missing = participants.filter((p) => !verified.has(p.phone)).map((p) => p.name);
+          checks.push({
+            id: 'twilio-prueba',
+            ok: missing.length === 0,
+            label: 'Cuenta de prueba: todos los números están verificados en Twilio',
+            detail: missing.length
+              ? `Falta verificar en Twilio (Verified Caller IDs) el número de: ${missing.join(', ')}. O actualiza tu cuenta.`
+              : null,
+          });
+        } catch (err) {
+          checks.push({ id: 'twilio-prueba', ok: false, label: 'Números verificados', detail: describeSmsError(err).message });
+        }
+      }
+
+      return checks;
+    },
     async send({ to, body }) {
       const message = await client.messages.create({ to, from, body });
       return { sid: message.sid };

@@ -14,9 +14,9 @@ intercanbio/
 
 | Paso | Qué pasa |
 | --- | --- |
-| Probar sorteo | `POST /api/dry-run`. El backend comprueba que exista al menos una combinación válida con las restricciones. No guarda nada, no envía nada y no devuelve asignaciones. |
-| Realizar sorteo | `POST /api/draw`. Sortea, envía un SMS por persona (500 ms entre cada uno) y responde solo con el estado de cada envío y un `drawId`. |
-| Reintentar fallidos | `POST /api/draw/:id/retry`. Reenvía solo a quienes fallaron, con el mismo resultado del sorteo. Permite corregir el número de esas personas. |
+| Probar sorteo | `POST /api/dry-run`. Hace todas las revisiones de abajo sin enviar nada, sin guardar nada y sin devolver asignaciones. El botón de enviar solo se activa cuando esta prueba sale bien y no se ha cambiado nada después. |
+| Realizar sorteo | `POST /api/draw`. Vuelve a hacer todas las revisiones; si alguna falla responde `422` y **no envía ningún SMS**. Si todo cuadra, envía un SMS por persona (500 ms entre cada uno) y responde solo con el estado de cada envío, las revisiones superadas y un `drawId`. |
+| Reintentar fallidos | `POST /api/draw/:id/retry`. Reenvía solo a quienes faltan, con el mismo resultado del sorteo. Permite corregir el número de esas personas (se valida otra vez, también con Twilio). |
 | Comprobar entrega | `GET /api/draw/:id?refresh=1`. Pregunta a Twilio si los SMS llegaron o si el operador los rechazó. |
 | Terminar | `DELETE /api/draw/:id`. Borra el sorteo de la memoria del servidor. |
 
@@ -25,6 +25,15 @@ El sorteo:
 - Mezcla con Fisher-Yates (con aleatoriedad criptográfica) y reintenta hasta 1000 veces hasta que nadie se saque a sí mismo, cada quien reciba un solo regalo y se respeten todas las restricciones.
 - Si en 1000 mezclas no encuentra combinación, hace una búsqueda completa (emparejamiento bipartito): si existe alguna combinación la usa, y si no existe responde con un error claro. Antes de sortear también detecta casos evidentes, como "Ana no tiene a nadie a quien regalarle".
 - Pide al menos 3 participantes (con 2, cada uno sabría quién le tocó al otro).
+
+Revisiones antes de enviar (si cualquiera falla, no sale ningún SMS):
+
+1. Datos: nombres sin repetir, cada integrante con **su propio** celular (no se permiten números repetidos, porque esa persona vería dos resultados) y en formato internacional.
+2. Resultado del sorteo, revisado de forma independiente al algoritmo: cada integrante regala exactamente una vez, cada integrante recibe exactamente un regalo (sin duplicados), nadie se tocó a sí mismo y se respetan todas las restricciones.
+3. Hay un mensaje listo para cada integrante.
+4. Twilio: la cuenta está activa, el número remitente es de tu cuenta, Twilio confirma que cada celular es un número válido (Lookup v2, validación básica gratuita) y, si la cuenta es de prueba, que todos los números estén verificados.
+
+Si durante el envío aparece un error que afectaría a todos (credenciales, número remitente, límite de Twilio), el envío se detiene y el resto queda pendiente para reintentar. Al terminar, la página muestra "¡Sorteo completado! Los N integrantes fueron sorteados sin duplicados y los N SMS se enviaron sin errores" solo cuando todo salió bien; si falta alguno, dice cuántos y por qué.
 
 Sobre el anonimato:
 
@@ -182,8 +191,8 @@ Todas las rutas `/api/*` aceptan la cabecera `X-Access-Key` (obligatoria si defi
 | Método y ruta | Cuerpo | Respuesta |
 | --- | --- | --- |
 | `GET /health` | | `{ ok, smsMode, accessKeyRequired, maxParticipants }` |
-| `POST /api/dry-run` | `{ participants, event }` | `{ ok, participants, restrictive, message }` o `422 { error }` si es imposible |
-| `POST /api/draw` | `{ participants, event }` | `201 { drawId, expiresAt, summary, results }` |
+| `POST /api/dry-run` | `{ participants, event }` | `{ ok, participants, restrictive, message, checks }` o `422 { error, checks }` si algo no cuadra |
+| `POST /api/draw` | `{ participants, event }` | `201 { drawId, expiresAt, summary, complete, checks, results }`, o `422 { error, checks }` sin enviar nada |
 | `GET /api/draw/:id` | `?refresh=1` consulta la entrega en Twilio | igual que arriba |
 | `POST /api/draw/:id/retry` | `{ phones?: { [id]: "+52…" } }` | igual que arriba |
 | `DELETE /api/draw/:id` | | `204` |

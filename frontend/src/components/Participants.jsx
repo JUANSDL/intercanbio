@@ -14,7 +14,9 @@ function validate({ name, phone }, participants, defaultCode, ignoreId) {
   }
   const normalized = normalizePhone(phone, defaultCode);
   const phoneMsg = phoneError(normalized);
+  const owner = participants.find((p) => p.id !== ignoreId && p.phone === normalized);
   if (phoneMsg) errors.phone = phoneMsg;
+  else if (owner) errors.phone = `Ese celular ya es de ${owner.name}. Cada integrante necesita su propio número.`;
   return { errors, name: cleanName, phone: normalized };
 }
 
@@ -210,8 +212,6 @@ export default function Participants({ participants, setParticipants, defaultCod
       list.map((p) => (p.id === ownerId ? { ...p, exclusions: p.exclusions.filter((x) => x !== otherId) } : p)),
     );
 
-  const sharedPhones = participants.filter((p, i) => participants.findIndex((q) => q.phone === p.phone) !== i);
-
   return (
     <>
       <AddParticipant
@@ -252,11 +252,6 @@ export default function Participants({ participants, setParticipants, defaultCod
               />
             ))}
           </ul>
-          {sharedPhones.length > 0 && (
-            <p className="note warn">
-              {sharedPhones.map((p) => p.name).join(', ')} comparte celular con alguien más: esa persona recibirá ambos mensajes.
-            </p>
-          )}
         </>
       )}
     </>

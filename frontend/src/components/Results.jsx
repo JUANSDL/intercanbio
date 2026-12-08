@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { normalizePhone, phoneError } from '../lib/phone.js';
+import Checklist from './Checklist.jsx';
 
 const STATUS = {
   delivered: { label: 'Entregado', className: 'is-ok' },
@@ -16,6 +17,9 @@ export default function Results({ draw, defaultCode, busy, onRetry, onRefresh, o
   const [phoneErrors, setPhoneErrors] = useState({});
   const failed = draw.results.filter((r) => r.status === 'failed' || r.status === 'pending');
   const ok = draw.summary.sent + draw.summary.delivered;
+  const total = draw.summary.total;
+  const checksOk = (draw.checks ?? []).every((c) => c.ok !== false);
+  const complete = checksOk && failed.length === 0;
 
   function retry() {
     const corrected = {};
@@ -36,11 +40,19 @@ export default function Results({ draw, defaultCode, busy, onRetry, onRefresh, o
 
   return (
     <div className="results">
-      <p className="results-summary">
-        {failed.length === 0
-          ? `Listo: los ${draw.summary.total} mensajes salieron.`
-          : `${ok} de ${draw.summary.total} mensajes salieron. ${failed.length === 1 ? 'Falta 1' : `Faltan ${failed.length}`}.`}
-      </p>
+      <div className={`verdict ${complete ? 'is-ok' : 'is-error'}`} role="status">
+        <p className="verdict-title">
+          {complete
+            ? `¡Sorteo completado! Los ${total} integrantes fueron sorteados sin duplicados y los ${total} SMS se enviaron sin errores.`
+            : `El sorteo es válido, pero ${failed.length === 1 ? 'falta 1 mensaje' : `faltan ${failed.length} mensajes`} por enviar (${ok} de ${total} enviados).`}
+        </p>
+        <p>
+          {complete
+            ? 'Cada integrante regala exactamente una vez y recibe exactamente un regalo, nadie se tocó a sí mismo y se respetaron todas las restricciones.'
+            : 'Corrige lo que se indica abajo y reintenta: se reenviará solo a quienes faltan, con el mismo resultado del sorteo.'}
+        </p>
+        <Checklist checks={draw.checks} />
+      </div>
       <p className="muted">
         "Enviado" significa que Twilio aceptó el mensaje. Usa "Comprobar entrega" un par de minutos después para saber si
         llegó al celular.
@@ -56,7 +68,11 @@ export default function Results({ draw, defaultCode, busy, onRetry, onRefresh, o
                 <span className={`dot ${status.className}`} aria-hidden="true" />
                 <span className="status-name">{r.name}</span>
                 <span className="status-text">
-                  {r.status === 'failed' ? `Error al enviar: ${r.error ?? 'sin detalle'}` : `${status.label} correctamente`}
+                  {r.status === 'failed'
+                    ? `Error al enviar: ${r.error ?? 'sin detalle'}`
+                    : r.status === 'pending'
+                      ? r.error ?? 'Pendiente de enviar'
+                      : `${status.label} correctamente`}
                 </span>
               </div>
               {canFix && !expired && (
